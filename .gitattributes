@@ -1,4 +1,8 @@
 # 排除测试资源和文档不参与 GitHub 语言统计
+*.js linguist-language=Java
+*.css linguist-language=Java
+*.html linguist-language=Java
+*.ftl linguist-language=Java
 composite-cache-test/src/main/resources/static/* linguist-vendored
 composite-cache-test/target/* linguist-vendored
 temp/* linguist-documentation
