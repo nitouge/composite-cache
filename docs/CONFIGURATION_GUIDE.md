@@ -152,7 +152,7 @@ composite-cache:
       # 防雪崩：TTL 随机抖动，实际 TTL = base + rand(0, base*ratio)。0 关闭。
       ttl-jitter-ratio: 0.1
 
-      user-prefix: true         # L2 key 是否以 cacheName 为前缀（true 才支持 clear()）
+      use-prefix: true          # L2 key 是否以 cacheName 为前缀（true 才支持 clear()）
       support-batch: true       # 是否用 pipeline 批量操作
       batch-size: 50
 

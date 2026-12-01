@@ -6,7 +6,7 @@ import io.github.nitouge.cache.core.config.setting.L2CacheSetting;
 import io.github.nitouge.cache.core.consts.enums.RedisLoadStrategyEnum;
 import io.github.nitouge.cache.core.impl.level2.RedissonRBucketCache;
 import io.github.nitouge.cache.core.wrapper.NullValueWrapper;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.redisson.api.BatchResult;
 import org.redisson.api.RBatch;
 import org.redisson.api.RBucketAsync;

@@ -6,10 +6,12 @@ import io.github.nitouge.cache.core.metrics.CacheMetricsRecorder;
 import io.github.nitouge.cache.core.consistency.CacheDeleteCompensation;
 import io.github.nitouge.cache.core.consistency.MasterSlaveConsistencyHandler;
 import org.junit.jupiter.api.Test;
+import org.redisson.api.RedissonClient;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * 使用 {@link ApplicationContextRunner} 对 {@link CompositeCacheConfiguration} 进行端到端冒烟测试。
@@ -45,7 +47,8 @@ public class CompositeCacheConfigurationTest {
 
     @Test
     public void whenConsistencyEnabled_shouldRegisterOptInBeans() {
-        runner.withPropertyValues(
+        runner.withBean(RedissonClient.class, () -> mock(RedissonClient.class))
+                .withPropertyValues(
                         "composite-cache.enabled=true",
                         "composite-cache.config.cache-mode=L1",
                         "composite-cache.config.consistency.delete-compensation=true",
@@ -54,6 +57,19 @@ public class CompositeCacheConfigurationTest {
                     assertThat(ctx).hasNotFailed();
                     assertThat(ctx).hasSingleBean(CacheDeleteCompensation.class);
                     assertThat(ctx).hasSingleBean(MasterSlaveConsistencyHandler.class);
+                });
+    }
+
+    @Test
+    public void whenDeleteCompensationEnabledWithoutRedisson_shouldNotRegisterBean() {
+        // S1-6：补偿记录依赖 Redis 队列，无 RedissonClient 时不注册（避免空转的后台线程与周期 warn）
+        runner.withPropertyValues(
+                        "composite-cache.enabled=true",
+                        "composite-cache.config.cache-mode=L1",
+                        "composite-cache.config.consistency.delete-compensation=true")
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx).doesNotHaveBean(CacheDeleteCompensation.class);
                 });
     }
 

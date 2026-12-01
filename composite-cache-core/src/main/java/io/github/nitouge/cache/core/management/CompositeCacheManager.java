@@ -4,6 +4,7 @@ import io.github.nitouge.cache.core.api.Cache;
 import io.github.nitouge.cache.core.api.CacheManager;
 import io.github.nitouge.cache.core.api.CacheProvider;
 import io.github.nitouge.cache.core.api.CacheSyncPolicy;
+import io.github.nitouge.cache.core.api.L1Cache;
 import io.github.nitouge.cache.core.config.CacheConfig;
 import io.github.nitouge.cache.core.config.setting.CacheSetting;
 import io.github.nitouge.cache.core.consistency.CacheDeleteCompensation;
@@ -117,6 +118,8 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
                 // L2-only 模式：缓存本身即 L2，由其记录 L2 命中/回源未命中
                 if (metricsRecorder != null) {
                     ((RedissonRBucketCache) newCache).setMetricsRecorder(metricsRecorder);
+                    // L2-only 场景下由其自身记录 cache.load（组合层不存在，不会重复计数）
+                    ((RedissonRBucketCache) newCache).setRecordLoadMetrics(true);
                 }
             } else if (newCache instanceof AbstractL1Cache) {
                 // L1-only 模式：独立 L1 缓存（无组合层），由其自身记录命中/未命中
@@ -165,6 +168,11 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
      */
     @Override
     public void destroy() {
+        // 先取消每个缓存注册的周期任务（过期刷新 / NullValue 清理）：动态缓存场景下这些任务由进程级
+        // 共享调度器持有并强引用缓存实例，不取消则任务与其引用的缓存对象永远不会被回收（C14-1）。
+        for (Cache cache : cacheContainer.values()) {
+            closeCacheQuietly(cache);
+        }
         if (startedSyncPolicy != null) {
             try {
                 startedSyncPolicy.close();
@@ -178,5 +186,23 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
         // 关闭共享的刷新/NullValue 清理调度器，停止其后台守护任务，避免上下文关闭后任务残留（C14-1/C14-2）
         ExpiredCacheRefreshSupport.shutdown();
         NullValueClearSupport.shutdown();
+    }
+
+    /**
+     * 释放单个缓存持有的后台资源（组合缓存与其内层 L1）。
+     */
+    private void closeCacheQuietly(Cache cache) {
+        try {
+            if (cache instanceof CompositeCache) {
+                CompositeCache compositeCache = (CompositeCache) cache;
+                if (compositeCache.getL1Cache() != null) {
+                    compositeCache.getL1Cache().close();
+                }
+            } else if (cache instanceof L1Cache) {
+                ((L1Cache) cache).close();
+            }
+        } catch (Exception e) {
+            log.warn("Failed to release background tasks of cache on shutdown", e);
+        }
     }
 }

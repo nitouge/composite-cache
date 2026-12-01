@@ -1,7 +1,7 @@
 package io.github.nitouge.cache.core.provider;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
-import io.github.nitouge.cache.core.api.CacheLoader;
+import io.github.nitouge.cache.core.spi.CacheLoader;
 import io.github.nitouge.cache.core.api.L1Cache;
 import io.github.nitouge.cache.core.config.CacheConfig;
 import io.github.nitouge.cache.core.config.setting.CacheSetting;

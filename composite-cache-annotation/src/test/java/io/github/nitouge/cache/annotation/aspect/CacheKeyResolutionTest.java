@@ -64,6 +64,17 @@ public class CacheKeyResolutionTest {
         assertThat(key).isEqualTo(99L);
     }
 
+    /**
+     * A2-3：方法返回 null 时 {@code #result} 必须求值为 null（变量始终注册），
+     * 而不是"变量未定义"导致 SpEL 解析异常。
+     */
+    @Test
+    public void keyExpr_resultNull_resolvesToNull() throws Exception {
+        Method m = method("updateUser", User.class);
+        Object key = aspect.resolveKey("#result", m, new Object[]{new User(1L)}, new UserService(), null, "@CachePut");
+        assertThat(key).isNull();
+    }
+
     @Test
     public void emptyKeyExpr_fallsBackToClassMethodParams() throws Exception {
         Method m = method("getUserById", Long.class);

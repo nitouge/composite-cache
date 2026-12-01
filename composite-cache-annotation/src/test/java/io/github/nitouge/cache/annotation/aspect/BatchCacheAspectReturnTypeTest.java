@@ -66,6 +66,11 @@ public class BatchCacheAspectReturnTypeTest {
         public String[] asArray(List<String> ids) {
             return new String[0];
         }
+
+        @BatchCacheAble(cacheName = "p", keyExtractor = "#result", inputParam = "#ids")
+        public List<String> asSecondParam(String ignored, List<String> ids) {
+            return new ArrayList<>();
+        }
     }
 
     @Test
@@ -93,5 +98,20 @@ public class BatchCacheAspectReturnTypeTest {
         BatchService proxy = proxy(new BatchService());
         Set<String> res = proxy.asSet(Arrays.asList("a", "b"));
         assertThat(res).containsExactly("a", "b");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void inputParamSpel_shouldSelectConfiguredArgument() {
+        Map<Object, Object> resultMap = new LinkedHashMap<>();
+        resultMap.put("a", "a");
+        when(cache.batchGetOrLoad(any(), any(), anyBoolean())).thenReturn((Map) resultMap);
+
+        BatchService proxy = proxy(new BatchService());
+        // A1-3：inputParam 以前被忽略（恒取第一个参数）。此处第二个参数才是 ID 列表；
+        // 若仍取第一个参数（String）会因类型不符抛错并降级为空结果。
+        List<String> res = proxy.asSecondParam("ignored", Arrays.asList("a"));
+
+        assertThat(res).containsExactly("a");
     }
 }

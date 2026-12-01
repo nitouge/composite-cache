@@ -1,5 +1,7 @@
 package io.github.nitouge.cache.core.api;
 
+import io.github.nitouge.cache.core.spi.CacheLoader;
+
 import java.util.Collection;
 import java.util.Set;
 
@@ -42,7 +44,11 @@ public interface L1Cache extends Cache {
     void refreshExpiredCache(Object key);
 
     /**
-     * 当 isLoadingCache 返回 true 时执行
+     * 当 isLoadingCache 返回 true 时执行：逐 key 同步刷新（未过期项为快速路径，仅过期项真正回源）。
+     *
+     * <p>本方法通常在刷新调度线程上被周期任务调用，因此单次执行受
+     * {@code refreshSweepTimeoutMillis}（默认 10s）时间预算约束：超预算后本轮停止处理剩余 key，
+     * 交由下一次周期任务继续，避免大量过期项回源把调度线程长期占住（C2-4）。
      */
     void refreshAllExpiredCache();
 
@@ -58,6 +64,18 @@ public interface L1Cache extends Cache {
 
     default Collection<Object> values() {
         return null;
+    }
+
+    /**
+     * 释放该 L1 缓存持有的后台资源（过期刷新 / NullValue 清理的周期任务）。
+     *
+     * <p>周期任务被进程级共享调度器持有、并对缓存实例形成强引用；动态缓存场景下若不取消，
+     * 任务与其引用的缓存对象永远不会被回收（调度与内存泄漏）。默认无操作，仅内部注册了周期任务的
+     * 实现（{@code AbstractL1Cache}）需要重写；由 {@code CompositeCacheManager#destroy()}
+     * 在容器关闭时统一调用。实现应保证幂等，可重复调用。
+     */
+    default void close() {
+        // 默认无后台资源需要释放
     }
 
 }

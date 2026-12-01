@@ -57,12 +57,14 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
             CacheConfig cacheConfig = this.getCacheConfig();
             CacheConfig.CacheSyncPolicyConfig cacheSyncPolicy = cacheConfig.getCacheSyncPolicy();
 
-            // 生成 Consumer 的 groupId
-            generateConsumerGroupId(cacheSyncPolicy);
+            // 生成 Consumer 的 groupId（纯计算，不回写共享的 CacheConfig.Properties）
+            String consumerGroupId = generateConsumerGroupId(cacheSyncPolicy);
 
             // 初始化 Producer 和 Consumer
             producer = new KafkaProducer<>(buildProducerProps(cacheSyncPolicy.getProps()));
-            consumer = new KafkaConsumer<>(buildConsumerProps(cacheSyncPolicy.getProps()));
+            Properties consumerProps = buildConsumerProps(cacheSyncPolicy.getProps());
+            consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, consumerGroupId);
+            consumer = new KafkaConsumer<>(consumerProps);
             
             // 启动消费者线程
             startConsumerThread(cacheSyncPolicy.getTopic());
@@ -211,16 +213,22 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
     /**
      * 生成 Consumer 的 groupId
      *
-     * <p>一个 group 只有一个 consumer，保证消息被每个 group 的 consumer 消费到，实现消息订阅模式
+     * <p>一个 group 只有一个 consumer，保证消息被每个 group 的 consumer 消费到，实现消息订阅模式。
+     *
+     * <p><b>纯函数</b>：只根据当前配置计算唯一 groupId 并返回，<b>不回写</b> {@code CacheSyncPolicyConfig#getProps()}
+     * （该 Properties 来自全局 CacheConfig，是共享对象）。旧实现在这里 put 会污染全局配置，且在重复初始化时
+     * 叠加多个 "-uuid" 后缀。
+     *
+     * @return 本实例唯一的 consumer groupId
      */
-    private void generateConsumerGroupId(CacheConfig.CacheSyncPolicyConfig cacheSyncPolicy) {
+    private String generateConsumerGroupId(CacheConfig.CacheSyncPolicyConfig cacheSyncPolicy) {
         String baseGroupId = cacheSyncPolicy.getProps().getProperty(
                 ConsumerConfig.GROUP_ID_CONFIG, "composite-cache-group");
         // 每实例唯一 group（广播订阅语义：每实例独立消费全部消息）。用 UUID 保证跨实例不碰撞
         // 修正旧实现 new Random(毫秒种子) 在同毫秒启动的多实例上生成相同后缀 → group 冲突 → 仅一个实例收到消息
         String uniqueGroupId = baseGroupId + "-" + RandomUtil.getUUID();
-        cacheSyncPolicy.getProps().put(ConsumerConfig.GROUP_ID_CONFIG, uniqueGroupId);
         log.info("Generated Kafka consumer group ID: {}", uniqueGroupId);
+        return uniqueGroupId;
     }
 
     /**

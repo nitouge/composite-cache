@@ -2,6 +2,7 @@ package io.github.nitouge.cache.core.consistency;
 
 import io.github.nitouge.cache.core.api.Cache;
 import io.github.nitouge.cache.core.api.CacheManager;
+import io.github.nitouge.cache.core.impl.CompositeCache;
 import lombok.Data;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>失败记录：删除失败时记录到Redis List</li>
  *   <li>定时补偿：每分钟重试失败的删除操作</li>
- *   <li>最大重试：超过10次放弃，避免无限重试</li>
+ *   <li>最大重试：失败累计达到 {@code maxRetryCount}（默认 10）次后放弃，避免无限重试</li>
  *   <li>监控告警：记录失败次数，触发告警</li>
  * </ul>
  * 
@@ -186,7 +187,13 @@ public class CacheDeleteCompensation implements AutoCloseable {
                         continue;
                     }
 
-                    cache.evict(record.getKey());
+                    // 重试删除：组合缓存直接删 L2，绕过 CompositeCache 的"吞异常 + 重新记录 retryCount=0"
+                    // 逻辑，否则 evict 永不抛错 → 补偿永远"假成功"、retryCount/maxRetry 永不推进（C9-1）
+                    if (cache instanceof CompositeCache) {
+                        ((CompositeCache) cache).evictL2Only(record.getKey());
+                    } else {
+                        cache.evict(record.getKey());
+                    }
                     successCount++;
                     log.info("Compensate delete success, cacheName={}, key={}",
                         record.getCacheName(), record.getKey());
@@ -199,8 +206,8 @@ public class CacheDeleteCompensation implements AutoCloseable {
                     if (record.getRetryCount() >= maxRetryCount) {
                         // 超过最大重试次数，放弃（记录已被 poll 取出）
                         giveUpCount++;
-                        log.error("Max retry exceeded, give up, cacheName={}, key={}, retryCount={}",
-                            record.getCacheName(), record.getKey(), record.getRetryCount(), e);
+                        log.error("Max retry exceeded, give up, cacheName={}, key={}, retryCount={}/{}",
+                            record.getCacheName(), record.getKey(), record.getRetryCount(), maxRetryCount, e);
 
                         // 扩展点：达到最大重试仍失败的脏数据，可在此对接告警系统（钉钉/邮件/短信）。
                         // 框架默认仅记录 error 日志，由接入方按需扩展。

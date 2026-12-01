@@ -15,9 +15,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * composite-cache:
  *   enabled: true
  *   key-generator-strategy: CUSTOM  # DEFAULT, CUSTOM, SMART
- *   annotation:
- *     metrics:
- *       enabled: true
+ *   metrics:
+ *     enabled: true
  *   config:
  *     allow-null-values: true
  *     null-value-expire-time-seconds: 60

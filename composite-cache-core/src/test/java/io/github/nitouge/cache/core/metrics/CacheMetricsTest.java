@@ -55,4 +55,22 @@ public class CacheMetricsTest {
         assertThat(registry.find("cache.eviction").counter()).isNull();
         assertThat(registry.find("cache.latency").timer()).isNull();
     }
+
+    @Test
+    public void clear_shouldDeregisterGaugesRegisteredBySizeAndCapacity() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        CacheMetrics metrics = new CacheMetrics(registry);
+
+        // C10-5 的可选扩展点：注册 size / capacity Gauge
+        metrics.registerCacheSize("user", () -> 42);
+        metrics.registerCacheCapacity("user", () -> 100);
+        assertThat(registry.find("cache.size").gauge()).isNotNull();
+        assertThat(registry.find("cache.capacity").gauge()).isNotNull();
+
+        metrics.clear("user");
+
+        // C10-2：Gauge 也必须反注册，否则 meter 永久残留在 registry 中泄漏
+        assertThat(registry.find("cache.size").gauge()).isNull();
+        assertThat(registry.find("cache.capacity").gauge()).isNull();
+    }
 }

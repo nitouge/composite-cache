@@ -2,7 +2,7 @@ package io.github.nitouge.cache.core.impl.base;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import io.github.nitouge.cache.core.api.CacheLoader;
+import io.github.nitouge.cache.core.spi.CacheLoader;
 import io.github.nitouge.cache.core.api.CacheSyncPolicy;
 import io.github.nitouge.cache.core.api.L1Cache;
 import io.github.nitouge.cache.core.config.CacheConfig;
@@ -20,9 +20,13 @@ import io.github.nitouge.cache.core.pool.MdcForkJoinPool;
 import io.github.nitouge.cache.core.wrapper.NullValueWrapper;
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -50,6 +54,19 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
 
     /** 记录 NullValue 的 key，用于控制其有效期（内部簿记，统一复用 Caffeine 以保证两种 L1 实现语义一致）。 */
     protected Cache<Object, Integer> nullValueCache;
+
+    /**
+     * 过期刷新周期任务的句柄。
+     *
+     * <p>必须保存：任务由进程级共享调度器持有，并对本缓存实例形成强引用；动态缓存（按 cacheName 懒加载）
+     * 场景下若不保存句柄则无法取消，任务与其引用的缓存对象永远不会被回收。
+     */
+    private volatile ScheduledFuture<?> refreshFuture;
+
+    /**
+     * NullValue 清理周期任务的句柄（理由同 {@link #refreshFuture}）。
+     */
+    private volatile ScheduledFuture<?> nullValueClearFuture;
 
     /**
      * NullValue 簿记缓存的异步维护线程池（Caffeine 的 removalListener 等回调用）。
@@ -84,6 +101,30 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /**
+     * L1-only 部署时给回源加载器补 {@code cache.load} 埋点（耗时/成败）。
+     *
+     * <p>仅当本缓存注入了真实 recorder（L1-only 模式）时才包装：作为 CompositeCache 内层 L1 时
+     * 组合层已在 {@code CompositeCache} 包了同语义埋点，这里再包会重复计数（C10-4）。
+     */
+    protected <T> Callable<T> wrapWithLoadMetrics(Callable<T> callable) {
+        if (callable == null || !isMetricsRecording()) {
+            return callable;
+        }
+        return () -> {
+            long loadStart = System.nanoTime();
+            boolean success = false;
+            try {
+                T loaded = callable.call();
+                success = true;
+                return loaded;
+            } finally {
+                metricsRecorder.recordLoad(getCacheName(),
+                        System.nanoTime() - loadStart, TimeUnit.NANOSECONDS, success);
+            }
+        };
+    }
+
     protected AbstractL1Cache(String cacheName, CacheConfig cacheConfig,
                               CacheLoader<Object, Object> cacheLoader, CacheSyncPolicy<?> cacheSyncPolicy) {
         super(cacheName, cacheConfig);
@@ -99,7 +140,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
      */
     protected final void init(CacheConfig.AbstractL1Config l1Config) {
         if (!l1Config.isManualCache() && l1Config.isAutoRefreshExpireCache()) {
-            ExpiredCacheRefreshSupport
+            this.refreshFuture = ExpiredCacheRefreshSupport
                     .getInstance(l1Config.getRefreshThreadPoolSize())
                     .scheduleWithFixedDelay(
                             new ExpiredCacheRefreshTask(this),
@@ -128,7 +169,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
             if (null != cacheLoader) {
                 cacheLoader.setNullValueCache(this.nullValueCache);
             }
-            NullValueClearSupport.getInstance().scheduleWithFixedDelay(
+            this.nullValueClearFuture = NullValueClearSupport.getInstance().scheduleWithFixedDelay(
                     new NullValueClearTask(getCacheName(), this.nullValueCache), 5,
                     cacheConfig.getNullValueClearPeriodSeconds(), TimeUnit.SECONDS);
             log.info("NullValueCache初始化成功, cacheName={}, expireTime={}s, maxSize={}, clearPeriodSeconds={}s",
@@ -234,11 +275,40 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
     }
 
     /**
-     * 返回 L1 全部 value 的<b>只读</b>视图（理由同 {@link #keys()}）。
+     * 返回 L1 全部 value 的<b>只读快照</b>，其中 NullValue 占位已按 {@link #fromCacheValue(Object)} 解包为
+     * {@code null}，与 {@link #get(Object)} / {@link #getIfPresent(Object)} 的语义保持一致
+     * （避免向外暴露 {@code _NULL_} 物理标记物）。
      */
     @Override
     public Collection<Object> values() {
-        return Collections.unmodifiableCollection(nativeValues());
+        Collection<Object> raw = nativeValues();
+        List<Object> unwrapped = new ArrayList<>(raw.size());
+        for (Object value : raw) {
+            unwrapped.add(fromCacheValue(value));
+        }
+        return Collections.unmodifiableList(unwrapped);
+    }
+
+    /**
+     * 取消本 L1 缓存注册的周期任务（过期刷新 / NullValue 清理），幂等。
+     *
+     * <p>取消后调度器已设置 removeOnCancelPolicy，任务会立即从队列移除，其对缓存实例的强引用随之释放。
+     */
+    @Override
+    public void close() {
+        cancelFuture(this.refreshFuture);
+        cancelFuture(this.nullValueClearFuture);
+        this.refreshFuture = null;
+        this.nullValueClearFuture = null;
+        if (log.isDebugEnabled()) {
+            log.debug("L1 cache background tasks released, cacheName={}", getCacheName());
+        }
+    }
+
+    private static void cancelFuture(ScheduledFuture<?> future) {
+        if (future != null) {
+            future.cancel(false);
+        }
     }
 
     /**

@@ -100,10 +100,10 @@ public class SpELExpressionParser {
             }
         }
         
-        // 设置返回值（用于@CachePut）
-        if (result != null) {
-            context.setVariable("result", result);
-        }
+        // 设置返回值（用于 @CachePut / @Caches）：
+        // 无条件注册，使方法返回 null 时 #result 求值结果为 null（与 Spring Cache 语义一致），
+        // 而不是"变量未定义"导致解析异常（A2-3）。
+        context.setVariable("result", result);
         
         return context;
     }

@@ -2,6 +2,7 @@ package io.github.nitouge.cache.core.api;
 
 
 import io.github.nitouge.cache.core.util.NullValueConverter;
+import org.springframework.cache.caffeine.CaffeineCache;
 
 import java.util.concurrent.Callable;
 

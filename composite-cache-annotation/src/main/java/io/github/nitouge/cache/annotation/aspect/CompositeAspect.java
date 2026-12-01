@@ -326,20 +326,48 @@ public class CompositeAspect extends AbstractCacheAspect {
 
         // 1.先处理@CacheEvict（清理旧值）
         for (CacheEvict evict : annotation.cacheEvict()) {
-            handleSingleEvict(evict, method, args, target, result);
+            try {
+                handleSingleEvict(evict, method, args, target, result);
+            } catch (RuntimeException e) {
+                onSubAnnotationFailure(e, evict.cacheName(), evict.ignoreException(), "@CacheEvict");
+            }
         }
 
         // 2.再处理@CachePut（写入新值）
         for (CachePut put : annotation.cachePut()) {
-            handleSinglePut(put, method, args, target, result);
+            try {
+                handleSinglePut(put, method, args, target, result);
+            } catch (RuntimeException e) {
+                onSubAnnotationFailure(e, put.cacheName(), put.ignoreException(), "@CachePut");
+            }
         }
 
         // 3.最后处理 @CacheAble（把方法结果写入其 key）
         for (CacheAble able : annotation.cacheAble()) {
-            handleSingleCacheAblePut(able, method, args, target, result);
+            try {
+                handleSingleCacheAblePut(able, method, args, target, result);
+            } catch (RuntimeException e) {
+                onSubAnnotationFailure(e, able.cacheName(), able.ignoreException(), "@CacheAble");
+            }
         }
 
         return result;
+    }
+
+    /**
+     * {@code @Caches} 内单个子注解执行失败时的统一处理（A1-2 遗漏的第 3 点）。
+     *
+     * <p>与单注解路径对齐：记录一次异常指标；{@code ignoreException=true}（默认）时只告警并继续处理
+     * 其余子注解、最终返回方法结果，否则向上抛出。旧实现既无 try/catch 也不读 {@code ignoreException}，
+     * 异常也不会进入指标。
+     */
+    private void onSubAnnotationFailure(RuntimeException e, String cacheName, boolean ignoreException, String annotationType) {
+        log.warn("[{}] cache operation failed in @Caches, cacheName={}, ignoreException={}",
+                annotationType, cacheName, ignoreException, e);
+        recordException(cacheName);
+        if (!ignoreException) {
+            throw e;
+        }
     }
 
     /**

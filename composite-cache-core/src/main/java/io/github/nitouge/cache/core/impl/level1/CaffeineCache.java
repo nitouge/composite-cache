@@ -2,7 +2,7 @@ package io.github.nitouge.cache.core.impl.level1;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.LoadingCache;
-import io.github.nitouge.cache.core.api.CacheLoader;
+import io.github.nitouge.cache.core.spi.CacheLoader;
 import io.github.nitouge.cache.core.api.CacheSyncPolicy;
 import io.github.nitouge.cache.core.config.CacheConfig;
 import io.github.nitouge.cache.core.consts.enums.CacheTypeEnum;
@@ -80,11 +80,13 @@ public class CaffeineCache extends AbstractL1Cache {
     @SuppressWarnings("unchecked")
     @Override
     public <T> T get(Object key, Callable<T> callable) {
+        // L1-only 部署时补 cache.load 埋点（组合层已在 CompositeCache 包了同语义埋点，避免重复）
+        Callable<T> loader = wrapWithLoadMetrics(callable);
         if (isLoadingCache()) {
             // 仅在 L1-only 注入了真实记录器时才预探命中（避免组合层下的多余探测）
             boolean hit = isMetricsRecording() && this.caffeineCache.getIfPresent(key) != null;
             // 将 Callable 设置到自定义 CacheLoader，以便 load() 中执行业务方法加载数据
-            getCacheLoader().addValueLoaderTask(key, callable);
+            getCacheLoader().addValueLoaderTask(key, loader);
             Object value = ((LoadingCache) this.caffeineCache).get(key);
             if (isMetricsRecording()) {
                 recordL1Access(hit);
@@ -97,7 +99,7 @@ public class CaffeineCache extends AbstractL1Cache {
         boolean hit = isMetricsRecording() && this.caffeineCache.getIfPresent(key) != null;
         // 同步加载：仅一个线程加载，其它线程阻塞（Caffeine get(key, Function) 保证单飞）
         Object value = this.caffeineCache.get(key, new ValueLoadFunction(getInstanceId(), getCacheType(), getCacheName(),
-                null, getCacheSyncPolicy(), new LoadValueTask(getCacheName(), key, callable),
+                null, getCacheSyncPolicy(), new LoadValueTask(getCacheName(), key, loader),
                 isAllowNullValues(), nullValueCache));
         if (isMetricsRecording()) {
             recordL1Access(hit);
@@ -149,19 +151,36 @@ public class CaffeineCache extends AbstractL1Cache {
     @SuppressWarnings("unchecked")
     @Override
     public void refreshAllExpiredCache() {
-        if (isLoadingCache()) {
-            LoadingCache loadingCache = (LoadingCache) caffeineCache;
-            if (null != nullValueCache) {
-                log.debug("refreshAllExpireCache, cacheName={}, size={}, NullValueSize={}, stats={}", getCacheName(), loadingCache.estimatedSize(), nullValueCache.estimatedSize(), loadingCache.stats());
-            } else {
-                log.debug("refreshAllExpireCache, cacheName={}, size={}, stats={}", getCacheName(), loadingCache.estimatedSize(), loadingCache.stats());
+        if (!isLoadingCache()) {
+            return;
+        }
+        LoadingCache<Object, Object> loadingCache = (LoadingCache<Object, Object>) caffeineCache;
+        if (null != nullValueCache) {
+            log.debug("refreshAllExpireCache, cacheName={}, size={}, NullValueSize={}, stats={}", getCacheName(), loadingCache.estimatedSize(), nullValueCache.estimatedSize(), loadingCache.stats());
+        } else {
+            log.debug("refreshAllExpireCache, cacheName={}, size={}, stats={}", getCacheName(), loadingCache.estimatedSize(), loadingCache.stats());
+        }
+
+        // 单次 sweep 的时间预算：本方法在刷新调度线程上同步执行，大量 key 同时过期且回源慢时
+        // 会长期占用调度线程、造成后续刷新积压；超预算即停止本轮，剩余 key 由下次周期任务继续（C2-4）。
+        java.util.List<Object> keys = new java.util.ArrayList<>(loadingCache.asMap().keySet());
+        long timeoutMillis = cacheConfig.getCaffeine().getRefreshSweepTimeoutMillis();
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMillis));
+        int processed = 0;
+        for (Object key : keys) {
+            if (timeoutMillis > 0 && System.nanoTime() > deadline) {
+                break;
             }
-            for (Object key : loadingCache.asMap().keySet()) {
-                if (log.isDebugEnabled()) {
-                    log.debug("refreshAllExpireCache, cacheName={}, key={}", getCacheName(), key);
-                }
-                loadingCache.get(key);// 通过 LoadingCache.get(key) 刷新过期缓存
+            if (log.isDebugEnabled()) {
+                log.debug("refreshAllExpireCache, cacheName={}, key={}", getCacheName(), key);
             }
+            loadingCache.get(key);// 通过 LoadingCache.get(key) 刷新过期缓存（未过期项为快速路径）
+            processed++;
+        }
+        if (processed < keys.size()) {
+            log.warn("refreshAllExpireCache sweep timed out, cacheName={}, processed={}/{}, timeoutMillis={}; "
+                            + "remaining keys will be retried by the next refresh period",
+                    getCacheName(), processed, keys.size(), timeoutMillis);
         }
     }
 

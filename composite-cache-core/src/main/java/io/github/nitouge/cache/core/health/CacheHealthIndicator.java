@@ -88,31 +88,25 @@ public class CacheHealthIndicator implements HealthIndicator {
             }
             // 轻量探活（只读 isExists，不触发回源 DB）；降级开启时会被熔断吞掉
             cache.isExists(HEALTH_CHECK_KEY);
-            // 即便探活“成功”，也读取 L2 熔断器真实状态，避免降级掩盖 Redis 故障
-            L2CircuitBreaker.State l2 = l2DegradeState(cache);
-            if (l2 != null) {
-                return "DEGRADED(L2:" + l2.name() + ")";
+            // 即便探活"成功"，也真实探测一次 L2 并对齐熔断器状态，避免降级掩盖 Redis 故障
+            if (cache instanceof CompositeCache) {
+                L2Cache l2 = ((CompositeCache) cache).getL2Cache();
+                if (l2 instanceof RedissonRBucketCache) {
+                    RedissonRBucketCache redisL2 = (RedissonRBucketCache) l2;
+                    // 真实探活：绕过降级/熔断包装，覆盖"Redis 已不可达但失败次数未达阈值"的窗口
+                    if (!redisL2.ping()) {
+                        return "DEGRADED(L2:unreachable)";
+                    }
+                    L2CircuitBreaker.State state = redisL2.getL2DegradeState();
+                    if (state != null && state != L2CircuitBreaker.State.CLOSED) {
+                        return "DEGRADED(L2:" + state.name() + ")";
+                    }
+                }
             }
             return "UP";
         } catch (Exception e) {
             log.warn("Health check failed for cache: {}", cacheName, e);
             return "DEGRADED(" + e.getClass().getSimpleName() + ")";
         }
-    }
-
-    /**
-     * 读取该缓存 L2 的运行期降级状态：未开启降级或 CLOSED 返回 null；OPEN/HALF_OPEN 返回对应状态。
-     */
-    private L2CircuitBreaker.State l2DegradeState(Cache cache) {
-        if (cache instanceof CompositeCache) {
-            L2Cache l2 = ((CompositeCache) cache).getL2Cache();
-            if (l2 instanceof RedissonRBucketCache) {
-                L2CircuitBreaker.State state = ((RedissonRBucketCache) l2).getL2DegradeState();
-                if (state != null && state != L2CircuitBreaker.State.CLOSED) {
-                    return state;
-                }
-            }
-        }
-        return null;
     }
 }

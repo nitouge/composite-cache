@@ -121,7 +121,7 @@ public class CompositeCacheTest {
         // 准备
         when(l1Cache.isLoadingCache()).thenReturn(true);
         // LoadingCache 模式下，CompositeCache 构造函数会调用 l1Cache.getCacheLoader().setL2Cache(...)
-        when(l1Cache.getCacheLoader()).thenReturn(mock(io.github.nitouge.cache.core.api.CacheLoader.class));
+        when(l1Cache.getCacheLoader()).thenReturn(mock(io.github.nitouge.cache.core.spi.CacheLoader.class));
         compositeCache = new CompositeCache("testCache", cacheConfig, l1Cache, l2Cache);
         String key = "key1";
         String expectedValue = "value1";
@@ -349,5 +349,51 @@ public class CompositeCacheTest {
         org.mockito.InOrder inOrder = inOrder(l2Cache, l1Cache);
         inOrder.verify(l2Cache).batchEvict(keyMap);
         inOrder.verify(l1Cache).batchEvict(keyMap);
+    }
+
+    /**
+     * A1-9 补充：批量级联/回源只对"L1 与 L2 都未命中"的 key 调用 loader，并按原 key 集合返回。
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    public void batchGetOrLoad_whenPartialHit_shouldLoadOnlyMissedKeys() {
+        // 用真实 CacheConfig（mock 的 getRedis() 返回 null 会在 batchPut 回填时 NPE）
+        CompositeCache cache = new CompositeCache("testCache", new CacheConfig(), l1Cache, l2Cache);
+
+        Map<Object, Object> l1Hit = new HashMap<>();
+        l1Hit.put("a", "va");
+        when(l1Cache.batchGet(any(), eq(true))).thenReturn(l1Hit);
+
+        Map<Object, Object> l2Hit = new HashMap<>();
+        l2Hit.put("b", "vb");
+        when(l2Cache.batchGet(any(), eq(true))).thenReturn(l2Hit);
+
+        Map<Object, Object> keyMap = new HashMap<>();
+        keyMap.put("a", "a");
+        keyMap.put("b", "b");
+        keyMap.put("c", "c");
+
+        List<Object> loadedKeys = new java.util.ArrayList<>();
+        Map<Object, Object> result = cache.batchGetOrLoad(keyMap, keys -> {
+            loadedKeys.addAll(keys);
+            Map<Object, Object> loaded = new HashMap<>();
+            for (Object k : keys) {
+                loaded.put(k, "loaded:" + k);
+            }
+            return loaded;
+        }, true);
+
+        assertThat(result)
+                .containsEntry("a", "va")
+                .containsEntry("b", "vb")
+                .containsEntry("c", "loaded:c");
+        // 只有 a、b 都未命中的 c 需要回源
+        assertThat(loadedKeys).containsExactly("c");
+
+        // L2 批量查询只拿 L1 未命中的 key（b、c）
+        @SuppressWarnings("rawtypes")
+        org.mockito.ArgumentCaptor<Map> captor = org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(l2Cache).batchGet(captor.capture(), eq(true));
+        assertThat(captor.getValue()).containsOnlyKeys("b", "c");
     }
 }

@@ -74,27 +74,30 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
 
     /**
      * 统一指标记录器（唯一记录点）。默认空实现，由 CacheManager 注入实际 recorder。
+     *
+     * <p>volatile：这些可选协作者由 setter 注入，虽在 {@code ConcurrentHashMap.computeIfAbsent} 内
+     * 完成安全发布，但声明为 volatile 可保证"运行期替换后其它线程立即可见"的语义（C1-5）。
      */
     @Setter
-    private CacheMetricsRecorder metricsRecorder = NoOpCacheMetricsRecorder.INSTANCE;
+    private volatile CacheMetricsRecorder metricsRecorder = NoOpCacheMetricsRecorder.INSTANCE;
 
     /**
      * 一致性调度器（可选）：用于延迟双删。由 CacheManager 注入，关闭一致性能力时为 null。
      */
     @Setter
-    private ScheduledExecutorService consistencyScheduler;
+    private volatile ScheduledExecutorService consistencyScheduler;
 
     /**
      * 删除失败补偿器（可选）：evict 时 L2 删除失败则记录，由其后台任务重试。
      */
     @Setter
-    private CacheDeleteCompensation deleteCompensation;
+    private volatile CacheDeleteCompensation deleteCompensation;
 
     /**
      * 布隆过滤器（可选）：防穿透前置拦截。由 CacheManager 注入；未配置或未对该 cacheName 注册时不生效。
      */
     @Setter
-    private CacheBloomFilter bloomFilter;
+    private volatile CacheBloomFilter bloomFilter;
 
 
     public CompositeCache(String cacheName, CacheConfig cacheConfig, L1Cache l1Cache, L2Cache l2Cache) {
@@ -136,7 +139,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
                 // L1 未命中时不在此打来源：加载器下沉到 L2，由 RedissonRBucketCache 如实打印"L2 命中 / 回源加载"
                 // L1 未命中时不在此记录：加载器会下沉到 L2（RedissonRBucketCache.get(key,callable)），
                 // 由 L2 层如实记录"L2 命中 / 回源未命中"，避免组合层笼统记 miss 而漏掉 L2 命中。
-                recordMetrics("get", startTime, value != null);
+                recordMetrics("get", startTime);
                 return value;
             }
             // 从L1获取缓存。命中判定：非空值直接命中；值为 null 时再用 isExists 区分
@@ -149,7 +152,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
                 }
                 recordHit("L1");
                 CacheAccessLog.hitL1(getCacheName(), key);
-                recordMetrics("get", startTime, true);
+                recordMetrics("get", startTime);
                 return value;
             }
             // 从L2获取缓存：同理，非空值直接命中，值为 null 时用 isExists 区分“命中空值”与“真未命中”
@@ -162,15 +165,16 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
                 l1Cache.put(key, value);
                 recordHit("L2");
                 CacheAccessLog.hitL2(getCacheName(), key);
-                recordMetrics("get", startTime, true);
+                recordMetrics("get", startTime);
             } else {
                 recordMiss();
                 CacheAccessLog.miss(getCacheName(), key);
-                recordMetrics("get", startTime, false);
+                recordMetrics("get", startTime);
             }
             return value;
         } catch (Exception e) {
-            recordMetrics("get", startTime, false);
+            recordException("get");
+            recordMetrics("get", startTime);
             throw e;
         }
     }
@@ -214,7 +218,14 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
 
         // 调用 L1 的 get(key, callable)：未命中时由加载器解析 L2/回源 DB
         // 防穿透：对已注册布隆过滤器的 cacheName，包装 valueLoader，在回源 DB 前拦截"一定不存在"的 key
-        T result = l1Cache.get(key, wrapWithBloom(key, valueLoader));
+        T result;
+        try {
+            result = l1Cache.get(key, wrapWithLoadMetrics(wrapWithBloom(key, valueLoader)));
+        } catch (RuntimeException e) {
+            recordException("get");
+            recordMetrics("get", startTime);
+            throw e;
+        }
 
         if (isL1Hit) {
             recordHit("L1");
@@ -225,7 +236,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         }
         // 加载缓存模式下，L1 未命中由 L2 层（加载器下沉到 RedissonRBucketCache.get(key,callable)）
         // 如实记录"L2 命中 / 回源未命中"，组合层不再重复记录，避免漏掉 L2 命中或重复计数。
-        recordMetrics("get", startTime, result != null);
+        recordMetrics("get", startTime);
 
         return result;
     }
@@ -277,6 +288,19 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
             log.error("L2 evict failed, record for compensation, cacheName={}, key={}", getCacheName(), key, e);
             deleteCompensation.recordDeleteFailure(getCacheName(), key);
         }
+    }
+
+    /**
+     * 仅删除 L2，不走删除失败补偿记录，删除异常向上抛出。
+     *
+     * <p>供删除失败补偿器重试使用：补偿必须能"感知"L2 删除失败并据此累加 retryCount/maxRetry；
+     * 若复用 {@link #evict(Object)}，失败会被 {@link #evictL2WithCompensation} 吞掉并重新记录一条
+     * retryCount=0 的新记录，使补偿器误判成功、重试计数永远无法推进（C9-1）。
+     *
+     * @param key 业务 key
+     */
+    public void evictL2Only(Object key) {
+        l2Cache.evict(key);
     }
 
     /**
@@ -347,15 +371,31 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
      * @return 缓存数据集合
      */
     private <K, V> Map<K, V> batchGetOrLoadFromL1L2(Map<K, Object> keyMap, Function<List<K>, Map<K, V>> valueLoader, String methodName, boolean returnNullValueKey) {
+        // 空入参直接返回（不计耗时，避免空调用污染批量操作的 latency 分布）
+        if (keyMap == null || keyMap.isEmpty()) {
+            return this.filterNullValue(new HashMap<>(), returnNullValueKey);
+        }
+        // 批量路径与单 key 路径对齐：统一记录 latency，异常额外计一次 exception 指标（C1-3/C1-4）
+        long startTime = System.nanoTime();
+        try {
+            return doBatchGetOrLoad(keyMap, valueLoader, methodName, returnNullValueKey);
+        } catch (RuntimeException e) {
+            recordException(methodName);
+            throw e;
+        } finally {
+            metricsRecorder.recordLatency(getCacheName(), methodName,
+                    System.nanoTime() - startTime, TimeUnit.NANOSECONDS);
+        }
+    }
+
+    /**
+     * 批量读 / 回源的实际执行体（指标埋点由 {@link #batchGetOrLoadFromL1L2} 统一负责）。
+     */
+    private <K, V> Map<K, V> doBatchGetOrLoad(Map<K, Object> keyMap, Function<List<K>, Map<K, V>> valueLoader, String methodName, boolean returnNullValueKey) {
         // 缓存命中列表
         Map<K, V> hitCacheMap = new HashMap<>();
         // 一级缓存未命中的key列表
         Map<K, Object> l1NotHitKeyMap = new HashMap<>();
-
-        // 空入参直接返回
-        if (keyMap == null || keyMap.isEmpty()) {
-            return this.filterNullValue(hitCacheMap, returnNullValueKey);
-        }
 
         // 一级缓存批量查询（所有 key 都走 L1；returnNullValueKey 固定为 true，不要修改，防止穿透到下一层）
         Map<K, V> l1HitMap = l1Cache.batchGet(keyMap, true);
@@ -410,7 +450,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
 
         // 注意：批量回源吞吐优先，不经过单 key 的分布式锁单飞（LOCK 策略）——
         // 并发的重叠批量可能各自回源一次；热点且回源昂贵的 key 建议单独走 get(key, loader)（LOCK）。
-        Map<K, V> valueLoaderHitMap = this.loadAndPut(valueLoader, loadKeyMap);
+        Map<K, V> valueLoaderHitMap = this.loadAndPut(wrapWithLoadMetrics(valueLoader), loadKeyMap);
         if (valueLoaderHitMap != null && !valueLoaderHitMap.isEmpty()) {
             hitCacheMap.putAll(valueLoaderHitMap);// 合并数据
             maintainBloom(valueLoaderHitMap);// 维护布隆过滤器
@@ -500,11 +540,67 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
     }
 
     /**
-     * 记录操作指标
+     * 记录操作耗时指标。
+     *
+     * <p>历史上的 {@code success} 形参从未被使用（既误导读者，也让"异常率"指标缺失），
+     * 已收敛为单纯记录 latency；异常由 {@link #recordException(String)} 单独上报。
      */
-    private void recordMetrics(String operation, long startTime, boolean success) {
+    private void recordMetrics(String operation, long startTime) {
         long duration = System.nanoTime() - startTime;
         metricsRecorder.recordLatency(getCacheName(), operation, duration, TimeUnit.NANOSECONDS);
+    }
+
+    /**
+     * 记录一次操作异常（供监控区分"成功但未命中"与"抛异常"）。
+     */
+    private void recordException(String operation) {
+        metricsRecorder.recordException(getCacheName(), operation);
+    }
+
+    /**
+     * 记录一次单 key 回源加载指标（{@code cache.load}）。
+     *
+     * <p>C10-4 的接线点：此前 {@code recordLoad} 在接口/实现里都齐全，但全仓无调用方，
+     * 导致 {@code cache.load} 指标永远没有数据。此处包装 valueLoader，执行结束后无论成功/失败
+     * 都上报耗时与成败（回源异常最终仍原样抛出）。
+     */
+    private <T> Callable<T> wrapWithLoadMetrics(Callable<T> valueLoader) {
+        if (valueLoader == null) {
+            return null;
+        }
+        return () -> {
+            long loadStart = System.nanoTime();
+            boolean success = false;
+            try {
+                T loaded = valueLoader.call();
+                success = true;
+                return loaded;
+            } finally {
+                metricsRecorder.recordLoad(getCacheName(),
+                        System.nanoTime() - loadStart, TimeUnit.NANOSECONDS, success);
+            }
+        };
+    }
+
+    /**
+     * 记录一次批量回源加载指标（{@code cache.load}），语义同 {@link #wrapWithLoadMetrics(Callable)}。
+     */
+    private <K, V> Function<List<K>, Map<K, V>> wrapWithLoadMetrics(Function<List<K>, Map<K, V>> valueLoader) {
+        if (valueLoader == null) {
+            return null;
+        }
+        return keys -> {
+            long loadStart = System.nanoTime();
+            boolean success = false;
+            try {
+                Map<K, V> loaded = valueLoader.apply(keys);
+                success = true;
+                return loaded;
+            } finally {
+                metricsRecorder.recordLoad(getCacheName(),
+                        System.nanoTime() - loadStart, TimeUnit.NANOSECONDS, success);
+            }
+        };
     }
 
     // ---------- 布隆过滤器（防穿透）辅助 ----------

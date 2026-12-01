@@ -2,11 +2,14 @@ package io.github.nitouge.cache.core.health;
 
 import io.github.nitouge.cache.core.api.Cache;
 import io.github.nitouge.cache.core.api.CacheManager;
+import io.github.nitouge.cache.core.impl.CompositeCache;
+import io.github.nitouge.cache.core.impl.level2.RedissonRBucketCache;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.Status;
 
 import java.util.Collections;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -49,5 +52,27 @@ public class CacheHealthIndicatorTest {
         assertThat(h.getStatus()).isEqualTo(Status.UP);
         assertThat(h.getDetails()).containsKey("degradedCaches");
         assertThat(h.getDetails().get("degradedCaches")).isEqualTo(1);
+    }
+
+    @Test
+    public void l2PingFails_shouldReportDegradedEvenWhenBreakerNotOpen() {
+        CacheManager cm = mock(CacheManager.class);
+        when(cm.getCacheNames()).thenReturn(Collections.singletonList("c1"));
+        CompositeCache composite = mock(CompositeCache.class);
+        when(cm.getCache("c1")).thenReturn(composite);
+        RedissonRBucketCache l2 = mock(RedissonRBucketCache.class);
+        when(composite.getL2Cache()).thenReturn(l2);
+        // Redis 已不可达，但失败次数尚未达到熔断阈值 → 熔断器仍是 CLOSED
+        when(l2.ping()).thenReturn(false);
+        when(l2.getL2DegradeState()).thenReturn(null);
+
+        Health h = new CacheHealthIndicator(cm).health();
+
+        // C15-1：真实探活失败必须体现为 DEGRADED，而不是"恒为 UP"
+        assertThat(h.getStatus()).isEqualTo(Status.UP);
+        assertThat(h.getDetails().get("degradedCaches")).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        Map<String, String> cacheStatus = (Map<String, String>) h.getDetails().get("cacheStatus");
+        assertThat(cacheStatus).containsEntry("c1", "DEGRADED(L2:unreachable)");
     }
 }

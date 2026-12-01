@@ -5,13 +5,13 @@ spring:
   application:
     name: composite-cache-test
   
-  # 数据源配置
+  # 数据源配置（口令请通过环境变量注入，避免示例仓库中出现明文弱口令，见 T1-8）
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/composite_cache_test?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
-    username: root
-    password: root@123456  # 请修改为你的MySQL密码
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:}   # 本地运行请 `export MYSQL_PASSWORD=...` 或 -DMYSQL_PASSWORD=...
     druid:
       initial-size: 5
       min-idle: 5
@@ -24,19 +24,14 @@ spring:
       test-on-borrow: false
       test-on-return: false
 
-  # Redis 配置（Spring Data Redis）
+  # Redis 配置：框架实际使用 Redisson（RedissonConfig 从 spring.redis.* 读取 host/port/password/database），
+  # 不再声明未使用的 lettuce 连接池，避免"哪套配置生效"的误解（T1-8）
   redis:
-    host: localhost
-    port: 6379
-    password: admin@123456
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}   # 本地运行请 `export REDIS_PASSWORD=...`
     database: 2
     timeout: 3000ms
-    lettuce:
-      pool:
-        max-active: 8
-        max-idle: 8
-        min-idle: 0
-        max-wait: -1ms
     # Redisson 配置（使用 RedissonConfig 类配置，不使用 YAML 文件）
     # redisson:
     #   file: classpath:redisson-single.yml    
@@ -91,7 +86,7 @@ composite-cache:
       # L2 失效回源策略：NONE（不加保护）/ LOCK（本地锁+分布式锁）/ LOGICAL_EXPIRE（逻辑过期+异步刷新）
       load-strategy: LOCK
       try-lock: true            # LOCK 策略下：true=抢不到锁快速失败，false=阻塞等待
-      user-prefix: true         # L2 key 是否以 cacheName 作为前缀
+      use-prefix: true          # L2 key 是否以 cacheName 作为前缀
       support-batch: true       # 是否使用 pipeline 批量操作
       batch-size: 50
       logical-expire-physical-ttl-factor: 2   # LOGICAL_EXPIRE 下物理 TTL = 逻辑 TTL × 该倍数

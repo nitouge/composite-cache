@@ -13,9 +13,7 @@ import io.github.nitouge.cache.core.consts.enums.CacheTypeEnum;
 import io.github.nitouge.cache.core.impl.CompositeCache;
 import io.github.nitouge.cache.core.provider.factory.CacheProviderFactory;
 import io.github.nitouge.cache.core.sync.factory.CacheSyncPolicyFactory;
-import lombok.AccessLevel;
 import lombok.Getter;
-import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
 
@@ -29,17 +27,50 @@ import org.redisson.api.RedissonClient;
  */
 @Getter
 @Slf4j
-@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class CacheProviderHolder {
 
-    private CacheProvider<?, ?> l1CacheProvider;
+    private final CacheProvider<?, ?> l1CacheProvider;
 
-    private CacheProvider<?, ?> l2CacheProvider;
+    private final CacheProvider<?, ?> l2CacheProvider;
 
-    private CacheConfig cacheConfig;
+    private final CacheConfig cacheConfig;
 
     /**
-     * 静态构建持有者：按 cacheMode 装配对应层级的 provider，并为 L1 注入同步策略、为 L2 注入 Redisson 客户端。
+     * 构造期完成装配：按 cacheMode 装配对应层级的 provider，并为 L1 注入同步策略、为 L2 注入 Redisson 客户端。
+     *
+     * <p>装配逻辑收敛进构造器（字段 final），避免旧实现"静态工厂 + 私有空构造器 + 工厂内改实例字段"的混合形态（3.5）。
+     *
+     * @param cacheConfig       全局缓存配置，不可为 null
+     * @param actualCacheClient L2（Redis）实际客户端；L1 模式下可不参与装配
+     */
+    private CacheProviderHolder(CacheConfig cacheConfig, RedissonClient actualCacheClient) {
+        this.cacheConfig = cacheConfig;
+
+        CacheModeEnum cacheModeEnum = cacheConfig.getCacheMode();
+        CacheSyncPolicy<?> cacheSyncPolicy = initSyncPolicy(cacheConfig);
+
+        logInitInfo(cacheConfig, cacheModeEnum);
+
+        CacheProvider<?, ?> l1 = null;
+        CacheProvider<?, ?> l2 = null;
+        switch (cacheModeEnum) {
+            case L1:
+                l1 = initL1Provider(cacheConfig, cacheSyncPolicy);
+                break;
+            case L2:
+                l2 = initL2Provider(cacheConfig, actualCacheClient);
+                break;
+            default:
+                l1 = initL1Provider(cacheConfig, cacheSyncPolicy);
+                l2 = initL2Provider(cacheConfig, actualCacheClient);
+                break;
+        }
+        this.l1CacheProvider = l1;
+        this.l2CacheProvider = l2;
+    }
+
+    /**
+     * 构建持有者：按 cacheMode 装配对应层级的 provider。
      *
      * @param cacheConfig       全局缓存配置，不可为 null
      * @param actualCacheClient L2（Redis）实际客户端；L1 模式下可不参与装配
@@ -50,29 +81,7 @@ public class CacheProviderHolder {
         if (cacheConfig == null) {
             throw new IllegalArgumentException("缓存配置不能为null");
         }
-
-        CacheProviderHolder holder = new CacheProviderHolder();
-        holder.cacheConfig = cacheConfig;
-
-        CacheModeEnum cacheModeEnum = cacheConfig.getCacheMode();
-        CacheSyncPolicy<?> cacheSyncPolicy = initSyncPolicy(cacheConfig);
-
-        logInitInfo(cacheConfig, cacheModeEnum);
-
-        switch (cacheModeEnum) {
-            case L1:
-                holder.l1CacheProvider = initL1Provider(cacheConfig, cacheSyncPolicy);
-                break;
-            case L2:
-                holder.l2CacheProvider = initL2Provider(cacheConfig, actualCacheClient);
-                break;
-            default:
-                holder.l1CacheProvider = initL1Provider(cacheConfig, cacheSyncPolicy);
-                holder.l2CacheProvider = initL2Provider(cacheConfig, actualCacheClient);
-                break;
-        }
-
-        return holder;
+        return new CacheProviderHolder(cacheConfig, actualCacheClient);
     }
 
     private static CacheSyncPolicy<?> initSyncPolicy(CacheConfig cacheConfig) {
@@ -92,6 +101,13 @@ public class CacheProviderHolder {
     /** 创建 L2 provider 并注入 Redisson 客户端。 */
     @SuppressWarnings("unchecked")
     private static CacheProvider<?, ?> initL2Provider(CacheConfig cacheConfig, RedissonClient actualCacheClient) {
+        // 无 Redisson 客户端时不创建 L2 provider（L2 依赖 Redisson 实现）：
+        // 交由 validateAndAdjustCacheMode 按"实际可用 provider"统一降级，避免 provider 存在但 build 恒返回 null
+        // 的模糊状态（C5-3）。此时 RedisCacheProvider 的"client 为 null"分支属真正的装配错误 → fail-fast。
+        if (actualCacheClient == null) {
+            log.warn("RedissonClient is null, skip initializing L2 provider (L2 requires Redisson)");
+            return null;
+        }
         CacheTypeEnum l2CacheType = cacheConfig.getComposite().getL2CacheType();
         CacheProvider<?, RedissonClient> provider =
                 (CacheProvider<?, RedissonClient>) CacheProviderFactory.getCacheProvider(l2CacheType, cacheConfig);
@@ -177,6 +193,13 @@ public class CacheProviderHolder {
         }
 
         // 需要调整 - 记录警告日志并进行降级处理
+        if (!hasL1 && !hasL2) {
+            // 没有任何 provider 可用：继续降级只会落到 null provider 上（后续 NPE），就地 fail-fast 并给出可操作提示
+            throw new IllegalStateException(String.format(
+                    "No cache provider available: cacheName=%s, requested=%s, globalMode=%s. "
+                            + "请检查 composite-cache.config.cache-mode / L1/L2 cache-type 配置，以及是否提供了 RedissonClient（L2 必需）",
+                    cacheName, requestedMode, cacheConfig.getCacheMode()));
+        }
         if (requestedMode == CacheModeEnum.L1 && !hasL1) {
             log.warn("Cache mode conflict: cacheName={}, requested=L1, but L1 provider not initialized (global config={}). Degrading to L2.",
                     cacheName, cacheConfig.getCacheMode());
@@ -210,6 +233,10 @@ public class CacheProviderHolder {
      * 创建并返回独立的 L1 缓存实例。
      */
     public L1Cache getL1Cache(String cacheName, CacheSetting cacheSetting) {
+        if (l1CacheProvider == null) {
+            throw new IllegalStateException("L1 cache provider not initialized, cacheName=" + cacheName
+                    + ". 请检查 cache-mode / L1 cache-type 配置");
+        }
         return (L1Cache) l1CacheProvider.build(cacheName, cacheSetting);
     }
 

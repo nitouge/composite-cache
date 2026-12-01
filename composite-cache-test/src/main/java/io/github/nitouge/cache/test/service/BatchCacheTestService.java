@@ -1,6 +1,7 @@
 package io.github.nitouge.cache.test.service;
 
 import io.github.nitouge.cache.core.api.CacheTemplate;
+import io.github.nitouge.cache.test.dto.OrderProductVO;
 import io.github.nitouge.cache.test.dto.UserOrdersVO;
 import io.github.nitouge.cache.test.entity.Order;
 import io.github.nitouge.cache.test.entity.Product;
@@ -97,135 +98,16 @@ public class BatchCacheTestService {
     }
 
     /**
-     * 测试5：级联加载 - 用户 + 订单
-     * 
-     * <p>场景：查询用户列表，同时加载每个用户的订单
+     * 测试7：订单 + 商品级联加载（<b>安全版 DTO</b>）。
+     *
+     * <p>用 {@code batchGetOrLoadCombined} 的 assembler 组装新的 {@link OrderProductVO}，
+     * <b>不修改被缓存的 Order</b>。旧实现（{@code batchGetOrLoadWithRelated} + {@code order.setProduct(...)}）
+     * 在命中 L1 时会污染缓存且并发不安全，已从示例中删除（T1-5）。
      */
-    public List<User> getUsersWithOrders(List<Long> userIds) {
-        log.info("=== 测试级联加载：用户 + 订单 ===");
-        
-        return batchCacheOperations.batchGetOrLoadWithRelated(
-            "user",
-            userIds,
-            User::getId,
-            // 主数据加载器：加载用户
-            ids -> {
-                log.info("加载用户主数据: {}", ids);
-                return userService.getUsersByIds(ids);
-            },
-            // 关联数据加载器：加载订单并关联到用户
-            users -> {
-                log.info("加载用户关联的订单数据");
-                List<Long> loadedUserIds = users.stream()
-                    .map(User::getId)
-                    .collect(Collectors.toList());
-                
-                // 批量查询订单
-                List<Order> orders = orderService.getOrdersByUserIds(loadedUserIds);
-                
-                // 按用户ID分组订单
-                Map<Long, List<Order>> orderMap = orders.stream()
-                    .collect(Collectors.groupingBy(Order::getUserId));
-                
-                // 将订单关联到用户（这里使用transient字段或者返回DTO）
-                users.forEach(user -> {
-                    List<Order> userOrders = orderMap.get(user.getId());
-                    log.info("用户 {} 有 {} 个订单", user.getUsername(), 
-                        userOrders != null ? userOrders.size() : 0);
-                });
-                
-                return orderMap;
-            }
-        );
-    }
+    public List<OrderProductVO> getOrdersWithProducts(List<Long> orderIds) {
+        log.info("=== 测试级联加载：订单 + 商品（安全版 DTO） ===");
 
-    /**
-     * 测试6：二级级联加载 - 用户 + 订单 + 商品
-     * 
-     * <p>场景：查询用户列表，同时加载订单和订单中的商品信息
-     */
-    public List<User> getUsersWithOrdersAndProducts(List<Long> userIds) {
-        log.info("=== 测试二级级联加载：用户 + 订单 + 商品 ===");
-        
-        return batchCacheOperations.batchGetOrLoadWithRelated(
-            "user",
-            userIds,
-            User::getId,
-            // 主数据加载器：加载用户
-            ids -> {
-                log.info("加载用户主数据: {}", ids);
-                return userService.getUsersByIds(ids);
-            },
-            // 关联数据加载器：加载订单和商品
-            users -> {
-                log.info("加载用户关联的订单和商品数据");
-                List<Long> loadedUserIds = users.stream()
-                    .map(User::getId)
-                    .collect(Collectors.toList());
-                
-                // 1. 批量查询订单
-                List<Order> orders = orderService.getOrdersByUserIds(loadedUserIds);
-                log.info("查询到 {} 个订单", orders.size());
-                
-                // 2. 提取商品ID并批量查询商品
-                List<Long> productIds = orders.stream()
-                    .map(Order::getProductId)
-                    .distinct()
-                    .collect(Collectors.toList());
-                
-                if (!productIds.isEmpty()) {
-                    List<Product> products = batchCacheOperations.batchGetOrLoadList(
-                        "product",
-                        productIds,
-                        Product::getId,
-                        ids -> {
-                            log.info("加载商品数据: {}", ids);
-                            return productService.getProductsByIds(ids);
-                        }
-                    );
-                    
-                    // 3. 构建商品Map
-                    Map<Long, Product> productMap = products.stream()
-                        .collect(Collectors.toMap(Product::getId, p -> p));
-                    
-                    // 4. 将商品信息关联到订单
-                    orders.forEach(order -> {
-                        Product product = productMap.get(order.getProductId());
-                        order.setProduct(product);
-                    });
-                    
-                    log.info("关联了 {} 个商品到订单", products.size());
-                }
-                
-                // 5. 按用户ID分组订单
-                Map<Long, List<Order>> orderMap = orders.stream()
-                    .collect(Collectors.groupingBy(Order::getUserId));
-                
-                // 6. 输出统计信息
-                users.forEach(user -> {
-                    List<Order> userOrders = orderMap.get(user.getId());
-                    if (userOrders != null) {
-                        log.info("用户 {} 有 {} 个订单，涉及 {} 个不同商品", 
-                            user.getUsername(), 
-                            userOrders.size(),
-                            userOrders.stream().map(Order::getProductId).distinct().count());
-                    }
-                });
-                
-                return orderMap;
-            }
-        );
-    }
-
-    /**
-     * 测试7：订单 + 商品级联加载
-     * 
-     * <p>场景：查询订单列表，同时加载商品信息
-     */
-    public List<Order> getOrdersWithProducts(List<Long> orderIds) {
-        log.info("=== 测试级联加载：订单 + 商品 ===");
-        
-        return batchCacheOperations.batchGetOrLoadWithRelated(
+        return batchCacheOperations.batchGetOrLoadCombined(
             "order",
             orderIds,
             Order::getId,
@@ -234,21 +116,15 @@ public class BatchCacheTestService {
                 log.info("加载订单主数据: {}", ids);
                 return orderService.getOrdersByIds(ids);
             },
-            // 关联数据加载器：加载商品
+            // 关联数据加载器：仅返回 productId -> Product，不修改 order
             orders -> {
-                log.info("加载订单关联的商品数据");
-                
-                // 提取商品ID
                 List<Long> productIds = orders.stream()
                     .map(Order::getProductId)
                     .distinct()
                     .collect(Collectors.toList());
-                
                 if (productIds.isEmpty()) {
                     return new HashMap<>();
                 }
-                
-                // 批量查询商品
                 List<Product> products = batchCacheOperations.batchGetOrLoadList(
                     "product",
                     productIds,
@@ -258,30 +134,19 @@ public class BatchCacheTestService {
                         return productService.getProductsByIds(ids);
                     }
                 );
-                
-                // 构建商品Map
-                Map<Long, Product> productMap = products.stream()
-                    .collect(Collectors.toMap(Product::getId, p -> p));
-                
-                // 将商品关联到订单
-                orders.forEach(order -> {
-                    Product product = productMap.get(order.getProductId());
-                    order.setProduct(product);
-                    log.info("订单 {} 关联商品 {}", order.getOrderNo(), 
-                        product != null ? product.getProductName() : "null");
-                });
-                
-                return productMap;
-            }
+                return products.stream().collect(Collectors.toMap(Product::getId, p -> p));
+            },
+            // assembler：组合出新 DTO（不 mutate order/product）
+            (order, product) -> new OrderProductVO(order, product)
         );
     }
 
     /**
      * 测试8.5：级联加载（<b>安全版</b>）—— 用户 + 订单，返回组合 DTO，<b>不修改被缓存对象</b>。
      *
-     * <p>对比 {@link #getUsersWithOrders}/{@link #getUsersWithOrdersAndProducts}（用 setter 把关联挂到
-     * 被缓存的 user/order 上，会污染 L1 缓存）；本方法用 {@code batchGetOrLoadCombined} 的 assembler
-     * 组合出新的 {@link UserOrdersVO}，主对象保持只读。
+     * <p>用 {@code batchGetOrLoadCombined} 的 assembler 组合出新的 {@link UserOrdersVO}，
+     * 主对象（被缓存的 User/Order）保持只读；示例中曾用 {@code batchGetOrLoadWithRelated} + setter
+     * 把关联挂到被缓存对象上（会污染 L1 缓存），该写法已删除（T1-5）。
      *
      * <p>同时演示 {@code CacheTemplate.chunkedLoadList}：把主数据回源按片切分（此处每片 2 个，便于在日志/调试中观察分片），
      * 避免超大 {@code IN(...)}。

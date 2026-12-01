@@ -3,6 +3,7 @@ package io.github.nitouge.cache.core.impl;
 import com.google.common.cache.CacheBuilder;
 import io.github.nitouge.cache.core.config.CacheConfig;
 import io.github.nitouge.cache.core.impl.level1.GuavaCache;
+import io.github.nitouge.cache.core.wrapper.NullValueWrapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -60,6 +61,22 @@ public class GuavaCacheTest {
         // 物理上存了 NullValueWrapper（防穿透），逻辑上读出来是 null
         assertThat(cache.get("nullKey")).isNull();
         assertThat(cache.isExists("nullKey")).isTrue();
+    }
+
+    @Test
+    public void values_shouldUnwrapNullValuePlaceholderAndCloseBeIdempotent() {
+        GuavaCache cache = newManualCache(true);
+        cache.put("v", "value");
+        cache.put("n", null);
+
+        // C2-3：values() 与 get() 语义对齐，不再向外泄漏 NullValueWrapper(_NULL_)
+        assertThat(cache.values()).hasSize(2);
+        assertThat(cache.values()).contains("value", (Object) null);
+        assertThat(cache.values()).noneMatch(value -> value instanceof NullValueWrapper);
+
+        // C14-1：close() 幂等，可重复调用（取消本缓存注册的周期任务）
+        cache.close();
+        cache.close();
     }
 
     @Test

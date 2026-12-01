@@ -1,7 +1,7 @@
 package io.github.nitouge.cache.test.controller;
 
+import io.github.nitouge.cache.test.dto.OrderProductVO;
 import io.github.nitouge.cache.test.dto.UserOrdersVO;
-import io.github.nitouge.cache.test.entity.Order;
 import io.github.nitouge.cache.test.entity.User;
 import io.github.nitouge.cache.test.service.BatchCacheTestService;
 import lombok.extern.slf4j.Slf4j;
@@ -74,36 +74,12 @@ public class BatchCacheTestController {
     }
 
     /**
-     * 测试5：级联加载 - 用户 + 订单
-     * 
-     * GET /api/batch-cache/users-with-orders?ids=1,2,3
-     */
-    @GetMapping("/users-with-orders")
-    public List<User> getUsersWithOrders(@RequestParam String ids) {
-        List<Long> userIds = parseIds(ids);
-        log.info("级联加载用户和订单: {}", userIds);
-        return batchCacheTestService.getUsersWithOrders(userIds);
-    }
-
-    /**
-     * 测试6：二级级联加载 - 用户 + 订单 + 商品
-     * 
-     * GET /api/batch-cache/users-with-orders-products?ids=1,2,3
-     */
-    @GetMapping("/users-with-orders-products")
-    public List<User> getUsersWithOrdersAndProducts(@RequestParam String ids) {
-        List<Long> userIds = parseIds(ids);
-        log.info("二级级联加载用户、订单和商品: {}", userIds);
-        return batchCacheTestService.getUsersWithOrdersAndProducts(userIds);
-    }
-
-    /**
-     * 测试7：订单 + 商品级联加载
-     * 
+     * 测试7：订单 + 商品级联加载（安全版 DTO，不修改被缓存的 Order）
+     *
      * GET /api/batch-cache/orders-with-products?ids=1,2,3
      */
     @GetMapping("/orders-with-products")
-    public List<Order> getOrdersWithProducts(@RequestParam String ids) {
+    public List<OrderProductVO> getOrdersWithProducts(@RequestParam String ids) {
         List<Long> orderIds = parseIds(ids);
         log.info("级联加载订单和商品: {}", orderIds);
         return batchCacheTestService.getOrdersWithProducts(orderIds);

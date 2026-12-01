@@ -16,12 +16,14 @@ import java.util.stream.Collectors;
 /**
  * 自定义 {@link ForkJoinPool}：在任务提交时自动透传 MDC 上下文，以便链路追踪。
  *
- * <p>本框架中的唯一用途是作为 Caffeine 的 {@code executor(Executor)}——Caffeine 只会调用
- * {@link #execute(Runnable)} 执行异步维护任务（如 removalListener 回调）。因此本类仅重写了该方法。</p>
+ * <p>本框架中的主要用途是作为 Caffeine 的 {@code executor(Executor)}——Caffeine 只会调用
+ * {@link #execute(Runnable)} 执行异步维护任务（如 removalListener 回调），因此该入口是热路径；
+ * 与此同时 {@link #submit(Callable)}/{@link #submit(Runnable)}/{@link #submit(Runnable, Object)} 与
+ * {@link #invokeAll(Collection)} 也已重写并同样透传 MDC，保持各提交入口行为一致。</p>
  *
- * <h3>重要限制</h3>
- * <p>{@link #submit}, {@link #invoke}, {@link #invokeAll} 等方法<b>不会</b>自动传递 MDC。
- * 如果未来有非 Caffeine 场景需要使用这些方法，请自行包装 Runnable/Callable 或扩展本类。</p>
+ * <h3>注意</h3>
+ * <p>未重写的继承方法（如 {@code invoke(ForkJoinTask)}、{@code invokeAll(ForkJoinTask...)}）不会自动传递
+ * MDC；如确有需要，请自行用 {@code RunnableMdcWrapper}/{@code CallableMdcWrapper} 包装。</p>
  *
  * <p>Worker 线程为守护线程（见 {@link DaemonForkJoinWorkerThread}），不会阻塞 JVM 退出。</p>
  */

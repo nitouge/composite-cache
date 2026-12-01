@@ -88,7 +88,11 @@ public interface CacheTemplate {
      * 在 {@code relatedLoader} 里对这些主对象做 setter（挂关联数据）会<b>污染 L1 缓存</b>，且并发下非线程安全。
      * 故本方法仅适用于"被缓存对象不可变 / 关联本就是缓存值一部分"的场景。
      * <b>推荐改用 {@link #batchGetOrLoadCombined}</b>：用 assembler 组合出<b>新的 DTO</b>，不改动被缓存的主对象。
+     *
+     * @deprecated 本方法依赖"副作用式" relatedLoader，主数据命中 L1 时存在缓存对象污染与并发风险；
+     *             请改用安全版 {@link #batchGetOrLoadCombined}（返回新 DTO、不 mutate 被缓存对象）。
      */
+    @Deprecated
     <K, V, R> List<V> batchGetOrLoadWithRelated(String cacheName,
                                                 List<K> keys,
                                                 Function<V, K> keyExtractor,

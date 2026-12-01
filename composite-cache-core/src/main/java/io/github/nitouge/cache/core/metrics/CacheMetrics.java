@@ -87,6 +87,19 @@ public class CacheMetrics implements CacheMetricsRecorder {
     private final Map<String, Counter> exceptionCounters = new ConcurrentHashMap<>();
 
     /**
+     * cache.size Gauge 引用（按 cacheName）。
+     *
+     * <p>持有引用是 {@link #clear(String)} 能真正反注册 Gauge 的前提——Micrometer 的
+     * {@code registry.remove(meter)} 需要 meter 实例，仅从本地 Map 移除引用会让 Gauge 残留在注册表中泄漏。
+     */
+    private final Map<String, Gauge> sizeGauges = new ConcurrentHashMap<>();
+
+    /**
+     * cache.capacity Gauge 引用（按 cacheName，理由同 {@link #sizeGauges}）。
+     */
+    private final Map<String, Gauge> capacityGauges = new ConcurrentHashMap<>();
+
+    /**
      * 是否启用监控
      */
     @Getter
@@ -279,10 +292,12 @@ public class CacheMetrics implements CacheMetricsRecorder {
         if (!enabled) {
             return;
         }
-        Gauge.builder("cache.size", sizeSupplier)
+        Gauge gauge = Gauge.builder("cache.size", sizeSupplier)
                 .tag("cache", cacheName)
                 .description("Cache size")
                 .register(registry);
+        // 保存引用，供 clear(cacheName) 反注册，避免 Gauge 常量残留
+        sizeGauges.put(cacheName, gauge);
     }
 
     /**
@@ -298,10 +313,11 @@ public class CacheMetrics implements CacheMetricsRecorder {
         if (!enabled) {
             return;
         }
-        Gauge.builder("cache.capacity", capacitySupplier, supplier -> supplier.get().doubleValue())
+        Gauge gauge = Gauge.builder("cache.capacity", capacitySupplier, supplier -> supplier.get().doubleValue())
                 .tag("cache", cacheName)
                 .description("Cache capacity")
                 .register(registry);
+        capacityGauges.put(cacheName, gauge);
     }
 
     /**
@@ -352,6 +368,9 @@ public class CacheMetrics implements CacheMetricsRecorder {
         removeByPrefix(exceptionCounters, prefix);
         removeExact(missCounters, cacheName);
         removeExact(evictionCounters, cacheName);
+        // Gauge 注册时已保存引用，这里一并反注册（旧实现只删本地引用，meter 会残留在 registry 中）
+        removeExact(sizeGauges, cacheName);
+        removeExact(capacityGauges, cacheName);
     }
 
     /**

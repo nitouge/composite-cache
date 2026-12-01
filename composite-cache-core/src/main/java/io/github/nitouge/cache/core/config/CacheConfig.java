@@ -22,7 +22,7 @@ import java.util.UUID;
 public class CacheConfig {
 
     /**
-     * 缓存实例id，默认值为基于Snowflake的简单ID
+     * 缓存实例id，默认值为前缀 + 随机 UUID（去掉连字符）
      */
     private String instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + UUID.randomUUID().toString().replace("-", "");
 
@@ -32,7 +32,7 @@ public class CacheConfig {
     private boolean allowNullValues = true;
 
     /**
-     * NullValue的过期时间，单位秒，默认30秒
+     * NullValue的过期时间，单位秒，默认60秒
      * 用于淘汰NullValue的值
      * 注：当缓存项的过期时间小于该值时，则NullValue不会淘汰
      */
@@ -131,6 +131,17 @@ public class CacheConfig {
          * 同一个key的发布消息频率(毫秒)
          */
         private Long publishMsgPeriodMilliSeconds = 500L;
+
+        /**
+         * 过期刷新单次 sweep 的时间预算（毫秒，默认 10s）。
+         *
+         * <p>{@code refreshAllExpiredCache} 在刷新调度线程上逐 key 同步回源（仅过期项会真正重载），
+         * 当大量 key 同时过期且回源较慢时，单次 sweep 可能长期占用调度线程、造成后续刷新积压。
+         * 超过该预算后本轮停止处理剩余 key（由下一次周期任务继续），给调度线程一个上界。
+         *
+         * <p>{@code <= 0} 表示不限时（不推荐）。
+         */
+        private long refreshSweepTimeoutMillis = 10_000L;
 
     }
 
@@ -239,9 +250,12 @@ public class CacheConfig {
         }
 
         /**
-         * 是否使用缓存名称作为Redis key的前缀
+         * 是否使用缓存名称作为 Redis key 的前缀（默认 true）。
+         *
+         * <p>配置键：{@code composite-cache.config.redis.use-prefix}。
+         * <p>注意：{@code false} 时多个 cacheName 可能共用同一 key 空间，且 {@code clear()} 不支持（需前缀才能 SCAN）。
          */
-        private boolean userPrefix = true;
+        private boolean usePrefix = true;
 
         /**
          * 是否支持批量操作

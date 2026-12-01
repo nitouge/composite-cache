@@ -15,6 +15,8 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Pointcut;
+import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.util.StringUtils;
 
 import java.lang.reflect.Array;
@@ -65,6 +67,9 @@ import java.util.stream.Collectors;
 @Slf4j
 @Aspect
 public class BatchCacheAspect extends AbstractCacheAspect {
+
+    /** 参数名发现器：用于 {@code inputParam} 按参数名取值（SpEL 由父类 {@code spelParser} 处理）。 */
+    private static final ParameterNameDiscoverer PARAMETER_NAME_DISCOVERER = new DefaultParameterNameDiscoverer();
     
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.BatchCacheAble)")
     public void batchCacheAblePointcut() {
@@ -88,8 +93,8 @@ public class BatchCacheAspect extends AbstractCacheAspect {
         AnnotationConfigValidator.validate(annotation, methodSignature);
         
         try {
-            // 1.获取输入的 ID 列表
-            List<?> inputIds = extractInputIds(joinPoint.getArgs(), annotation.inputParam());
+            // 1.获取输入的 ID 列表（支持 inputParam 指定 SpEL 表达式或参数名，缺省取第一个参数）
+            List<?> inputIds = extractInputIds(joinPoint.getArgs(), annotation.inputParam(), method, joinPoint.getTarget());
             if (inputIds == null || inputIds.isEmpty()) {
                 log.debug("[@BatchCacheAble] Input ids is empty, return empty result: method={}", methodSignature);
                 // 按方法声明的返回类型返回空结果（List/Set/数组），避免固定返回 emptyList 与签名不符
@@ -130,35 +135,74 @@ public class BatchCacheAspect extends AbstractCacheAspect {
     }
     
     /**
-     * 提取输入的 ID 列表
+     * 提取输入的 ID 列表。
+     *
+     * <p>支持三种写法（{@code @BatchCacheAble.inputParam}，此前该属性只打 warn 后忽略，属于"死配置"）：
+     * <ol>
+     *   <li>空（默认）：使用方法第一个参数；</li>
+     *   <li>以 {@code #} 开头：按 SpEL 求值（如 {@code #ids}、{@code #order.items}）；</li>
+     *   <li>其它：按方法参数名匹配（需编译保留参数名/调试信息）。</li>
+     * </ol>
+     * 取到的值必须是 List/Collection/Array，否则抛错（由 ignoreException 决定是否降级）。
      */
-    private List<?> extractInputIds(Object[] args, String inputParam) {
+    private List<?> extractInputIds(Object[] args, String inputParam, Method method, Object target) {
         if (args == null || args.length == 0) {
             return null;
         }
 
-        // 支持通过 SpEL 表达式获取参数
-        if (StringUtils.hasText(inputParam) && inputParam.startsWith("#")) {
-            // TODO: 后续可以支持 SpEL 表达式
-            log.warn("[@BatchCacheAble] SpEL input param not supported yet, use first parameter");
+        Object selected = null;
+        if (StringUtils.hasText(inputParam)) {
+            if (inputParam.startsWith("#")) {
+                selected = spelParser.parseExpression(inputParam, method, args, target, null, "@BatchCacheAble");
+            } else {
+                selected = resolveByParameterName(inputParam, method, args);
+                if (selected == null) {
+                    log.warn("[@BatchCacheAble] inputParam '{}' not found in method parameters, fallback to first parameter",
+                            inputParam);
+                }
+            }
         }
-        
-        // 默认使用第一个参数
-        Object firstArg = args[0];
-        
-        if (firstArg instanceof List) {
-            return (List<?>) firstArg;
-        } else if (firstArg instanceof Collection) {
-            return new ArrayList<>((Collection<?>) firstArg);
-        } else if (firstArg instanceof Object[]) {
-            return Arrays.asList((Object[]) firstArg);
-        } else {
-            throw new CacheAnnotationException(
+
+        if (selected == null) {
+            // 默认使用第一个参数
+            selected = args[0];
+        }
+        return toInputList(selected);
+    }
+
+    /**
+     * 按参数名取值（依赖参数名可发现性，如 {@code -parameters} 或调试信息）。
+     */
+    private Object resolveByParameterName(String name, Method method, Object[] args) {
+        String[] parameterNames = PARAMETER_NAME_DISCOVERER.getParameterNames(method);
+        if (parameterNames == null) {
+            return null;
+        }
+        for (int i = 0; i < parameterNames.length && i < args.length; i++) {
+            if (name.equals(parameterNames[i])) {
+                return args[i];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 归一化输入为 List：List 直接返回，其它 Collection/数组转为 List。
+     */
+    private List<?> toInputList(Object value) {
+        if (value instanceof List) {
+            return (List<?>) value;
+        } else if (value instanceof Collection) {
+            return new ArrayList<>((Collection<?>) value);
+        } else if (value instanceof Object[]) {
+            return Arrays.asList((Object[]) value);
+        }
+        throw new CacheAnnotationException(
                 "@BatchCacheAble",
                 "unknown",
-                String.format("Input parameter must be List/Collection/Array, but got: %s", firstArg.getClass().getName())
-            );
-        }
+                String.format("Input parameter must be List/Collection/Array, but got: %s",
+                        value == null ? "null" : value.getClass().getName())
+        );
     }
     
     /**

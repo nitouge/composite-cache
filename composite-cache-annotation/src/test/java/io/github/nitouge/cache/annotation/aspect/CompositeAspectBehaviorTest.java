@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -138,6 +139,56 @@ public class CompositeAspectBehaviorTest {
         verify(cache, times(3)).put(any(), eq("v"));
         // @Caches 内 @CacheAble 作 put 处理，不再走 read-through 的 get(key,callable)
         verify(cache, times(0)).get(any(), any(Callable.class));
+    }
+
+    // ===== A1-2（第 3 点）：@Caches 内子注解失败按各自 ignoreException 处理 =====
+
+    public static class CachesTolerantService {
+        @Caches(cachePut = @CachePut(cacheName = "p", keyExpr = "'pk'", ignoreException = true))
+        public String run() {
+            return "v";
+        }
+    }
+
+    public static class CachesStrictService {
+        @Caches(cachePut = @CachePut(cacheName = "p", keyExpr = "'pk'", ignoreException = false))
+        public String run() {
+            return "v";
+        }
+    }
+
+    @Test
+    public void caches_subAnnotationFailure_respectsIgnoreException() {
+        doThrow(new RuntimeException("cache down")).when(cache).put(any(), any());
+
+        // ignoreException=true（默认）：缓存失败降级，方法结果照常返回
+        CachesTolerantService tolerant = proxy(new CachesTolerantService());
+        assertThat(tolerant.run()).isEqualTo("v");
+
+        // ignoreException=false：异常向上抛出
+        CachesStrictService strict = proxy(new CachesStrictService());
+        assertThatThrownBy(strict::run)
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("cache down");
+    }
+
+    // ===== A1-9：@CacheEvict(removeAll=true) 应调用 cache.clear() =====
+
+    public static class EvictAllService {
+        @CacheEvict(cacheName = "e", removeAll = true)
+        public String run() {
+            return "v";
+        }
+    }
+
+    @Test
+    public void cacheEvict_removeAll_clearsCache() {
+        EvictAllService proxy = proxy(new EvictAllService());
+
+        assertThat(proxy.run()).isEqualTo("v");
+
+        verify(cache, times(1)).clear();
+        verify(cache, times(0)).evict(any());
     }
 
     // ===== expireMode 接线：@Cache_L1.expireMode 透传到 CacheSetting =====

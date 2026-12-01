@@ -111,6 +111,20 @@ class CacheProviderHolderTest {
             "Should create CompositeCache when both providers available");
     }
 
+    @Test
+    void testL1_L2_WithoutRedisson_shouldDegradeToL1() {
+        // C5-3：无 RedissonClient 时不创建 L2 provider（也不再让 provider 返回 null），
+        // 由 validateAndAdjustCacheMode 统一降级为 L1。
+        CacheConfig config = createConfig(CacheModeEnum.L1_L2);
+        CacheProviderHolder holder = CacheProviderHolder.init(config, null);
+
+        Cache cache = holder.getCache("testCache", createCacheSetting(CacheModeEnum.L1_L2));
+
+        assertNotNull(cache);
+        assertTrue(cache instanceof CaffeineCache,
+            "No RedissonClient should degrade L1_L2 to L1 instead of building a null L2");
+    }
+
     private CacheConfig createConfig(CacheModeEnum cacheMode) {
         CacheConfig config = new CacheConfig();
         config.setInstanceId("test-instance");

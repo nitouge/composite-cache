@@ -30,10 +30,34 @@ public class CacheConfigValidatorTest {
                 .isInstanceOf(CacheConfigException.class);
     }
 
+    /**
+     * 逻辑过期物理 TTL 倍数语义（C12-5）：
+     * <ul>
+     *   <li>0 = 不设置物理 TTL（完全依赖逻辑过期），合法</li>
+     *   <li>&gt;= 1 = 物理 TTL = 逻辑 TTL × factor，合法</li>
+     *   <li>&lt; 0 = 非法</li>
+     * </ul>
+     * 用例只断言负数被拒绝；0 是合法取值，不能再期望抛异常（旧用例与实现漂移导致必红）。
+     */
     @Test
-    public void logicalExpireFactorLessThanOne_shouldThrow() {
+    public void negativeLogicalExpireFactor_shouldThrow() {
+        CacheConfig config = new CacheConfig();
+        config.getRedis().setLogicalExpirePhysicalTtlFactor(-1);
+        assertThatThrownBy(() -> CacheConfigValidator.validate(config))
+                .isInstanceOf(CacheConfigException.class);
+    }
+
+    @Test
+    public void zeroLogicalExpireFactor_shouldPass() {
         CacheConfig config = new CacheConfig();
         config.getRedis().setLogicalExpirePhysicalTtlFactor(0);
+        assertThatCode(() -> CacheConfigValidator.validate(config)).doesNotThrowAnyException();
+    }
+
+    @Test
+    public void negativeDegradeMaxConcurrentLoads_shouldThrow() {
+        CacheConfig config = new CacheConfig();
+        config.getRedis().setDegradeMaxConcurrentLoads(-1);
         assertThatThrownBy(() -> CacheConfigValidator.validate(config))
                 .isInstanceOf(CacheConfigException.class);
     }

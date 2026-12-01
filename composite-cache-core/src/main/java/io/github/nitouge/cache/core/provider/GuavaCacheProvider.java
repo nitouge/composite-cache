@@ -100,7 +100,7 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
     protected com.google.common.cache.Cache<Object, Object> buildGuavaCache(
             String cacheName,
             L1CacheSetting l1CacheSetting,
-            io.github.nitouge.cache.core.api.CacheLoader<Object, Object> cacheLoader,
+            io.github.nitouge.cache.core.spi.CacheLoader<Object, Object> cacheLoader,
             CacheExpiredListener listener) {
 
         // 构建Guava CacheBuilder

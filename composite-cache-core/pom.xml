@@ -42,6 +42,13 @@
             <optional>true</optional>
         </dependency>
 
+        <!-- JavaTimeModule：SyncMessageSerializer 用 findAndRegisterModules 自动注册，
+             保证含 java.time.* 字段的消息可序列化（C13-4）。版本由 spring-boot-dependencies BOM 管理。 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

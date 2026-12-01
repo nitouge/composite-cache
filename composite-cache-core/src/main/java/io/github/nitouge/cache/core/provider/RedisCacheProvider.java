@@ -36,8 +36,11 @@ public class RedisCacheProvider extends AbstractCacheProvider<L2Cache, RedissonC
     private L2Cache buildRedisStringCache(String cacheName, CacheSetting cacheSetting) {
         RedissonClient redissonClient = this.getActualCacheClient();
         if (redissonClient == null) {
-            log.warn("RedissonClient is null, cannot create cache for cacheName={}", cacheName);
-            return null;
+            // 编程式直接 new RedisCacheProvider 却忘记 setActualCacheClient 属于装配错误：
+            // fail-fast 暴露问题，而不是返回 null 让上层在更晚的地方 NPE（C5-3）。
+            // 正常装配下"无 Redisson"由 CacheProviderHolder 决定不创建 L2 provider（并降级 L1）。
+            throw new IllegalStateException("RedissonClient is not set for RedisCacheProvider, cacheName=" + cacheName
+                    + ". 请先调用 setActualCacheClient(redissonClient)，或改用 cacheMode=L1");
         }
         log.info("create a native Redisson RBucket instance, cacheName={}", cacheName);
         return new RedissonRBucketCache(cacheName, this.getCacheConfig(), cacheSetting, redissonClient);

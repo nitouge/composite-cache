@@ -1,6 +1,6 @@
 package io.github.nitouge.cache.core.impl;
 
-import io.github.nitouge.cache.core.api.CacheLoader;
+import io.github.nitouge.cache.core.spi.CacheLoader;
 import io.github.nitouge.cache.core.api.L1Cache;
 import io.github.nitouge.cache.core.api.L2Cache;
 import io.github.nitouge.cache.core.config.CacheConfig;
@@ -11,13 +11,20 @@ import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 验证 {@link CompositeCache} 中的命中/未命中统计。
@@ -126,5 +133,55 @@ public class CompositeCacheMetricsTest {
 
         verify(cacheMetrics, times(1)).recordHit("testCache", "L1");
         verify(cacheMetrics, never()).recordMiss("testCache");
+    }
+
+    // ===== C10-4：recordLoad 接线（cache.load 指标） =====
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void getWithLoader_shouldRecordLoadMetricsOnSuccess() throws Exception {
+        CompositeCache cache = loadingCache();
+        when(l1Cache.getIfPresent("k")).thenReturn(null);
+        lenient().when(l1Cache.get(eq("k"), any(Callable.class)))
+                .thenAnswer(inv -> ((Callable<?>) inv.getArgument(1)).call());
+
+        cache.get("k", () -> "loaded");
+
+        verify(cacheMetrics).recordLoad(eq("testCache"), anyLong(), eq(TimeUnit.NANOSECONDS), eq(true));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void getWithLoader_whenLoaderThrows_shouldRecordLoadFailure() throws Exception {
+        CompositeCache cache = loadingCache();
+        when(l1Cache.getIfPresent("k")).thenReturn(null);
+        lenient().when(l1Cache.get(eq("k"), any(Callable.class)))
+                .thenAnswer(inv -> ((Callable<?>) inv.getArgument(1)).call());
+
+        assertThatThrownBy(() -> cache.get("k", () -> {
+            throw new IllegalStateException("db down");
+        })).isInstanceOf(IllegalStateException.class);
+
+        verify(cacheMetrics).recordLoad(eq("testCache"), anyLong(), eq(TimeUnit.NANOSECONDS), eq(false));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void batchGetOrLoad_shouldRecordLoadMetricsOnSuccess() {
+        CompositeCache cache = new CompositeCache("testCache", new CacheConfig(), l1Cache, l2Cache);
+        cache.setMetricsRecorder(cacheMetrics);
+        when(l1Cache.batchGet(any(), eq(true))).thenReturn(new HashMap<>());
+        when(l2Cache.batchGet(any(), eq(true))).thenReturn(new HashMap<>());
+
+        Map<Object, Object> keyMap = new HashMap<>();
+        keyMap.put("k", "k");
+        Map<Object, Object> result = cache.batchGetOrLoad(keyMap, keys -> {
+            Map<Object, Object> loaded = new HashMap<>();
+            loaded.put("k", "v");
+            return loaded;
+        }, true);
+
+        org.assertj.core.api.Assertions.assertThat(result).containsEntry("k", "v");
+        verify(cacheMetrics).recordLoad(eq("testCache"), anyLong(), eq(TimeUnit.NANOSECONDS), eq(true));
     }
 }

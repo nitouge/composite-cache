@@ -191,7 +191,7 @@ public class CacheDebugController {
 
                         result.put("loadStrategy", redisConfig.getEffectiveLoadStrategy().name());
                         result.put("degradeEnabled", redisConfig.isDegradeEnabled());
-                        result.put("userPrefix", redisConfig.isUserPrefix());
+                        result.put("usePrefix", redisConfig.isUsePrefix());
                         result.put("logicalExpirePhysicalTtlFactor", redisConfig.getLogicalExpirePhysicalTtlFactor());
                         result.put("ttlJitterRatio", redisConfig.getTtlJitterRatio());
 

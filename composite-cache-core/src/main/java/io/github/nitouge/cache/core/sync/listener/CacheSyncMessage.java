@@ -22,6 +22,12 @@ public class CacheSyncMessage implements Serializable {
 
     private static final long serialVersionUID = -1L;
 
+    /**
+     * 消息来源（历史字段）。
+     *
+     * <p>与 {@link #instanceId} 同源：二者只表示"发送方实例"，由 {@link #setMsgSrc(String)} /
+     * {@link #setInstanceId(String)} 同步维护，避免发送方只设其中一个、接收方按另一个过滤导致自过滤失效（6.6）。
+     */
     private String msgSrc;// 缓存同步消息来源
 
     private String cacheType;// 缓存类型
@@ -45,7 +51,7 @@ public class CacheSyncMessage implements Serializable {
     private long version;
     
     /**
-     * 实例ID
+     * 实例ID（增强字段，与 {@link #msgSrc} 同源同步）。
      * <p>用于识别消息来源，避免处理自己发送的消息
      */
     private String instanceId;
@@ -73,13 +79,38 @@ public class CacheSyncMessage implements Serializable {
     }
 
     public CacheSyncMessage(String msgSrc, String cacheType, String cacheName, CacheSyncTypeEnum cacheSyncType, Object key, String msgDesc) {
-        this.msgSrc = msgSrc;
+        // msgSrc 与 instanceId 同源（见字段注释）
+        setMsgSrc(msgSrc);
         this.cacheType = cacheType;
         this.cacheName = cacheName;
         this.cacheSyncType = cacheSyncType;
         this.key = key;
         this.mdcContextMap = MDC.getCopyOfContextMap();
         this.msgDesc = msgDesc;
+    }
+
+    /**
+     * 设置消息来源（同时同步 {@link #instanceId}，保持"来源标识"只有一个事实来源）。
+     *
+     * @param msgSrc 发送方实例标识
+     * @return this（链式）
+     */
+    public CacheSyncMessage setMsgSrc(String msgSrc) {
+        this.msgSrc = msgSrc;
+        this.instanceId = msgSrc;
+        return this;
+    }
+
+    /**
+     * 设置实例 ID（同时同步 {@link #msgSrc}）。
+     *
+     * @param instanceId 发送方实例标识
+     * @return this（链式）
+     */
+    public CacheSyncMessage setInstanceId(String instanceId) {
+        this.instanceId = instanceId;
+        this.msgSrc = instanceId;
+        return this;
     }
 
     public Map<String, String> getMdcContextMap() {
@@ -101,10 +132,6 @@ public class CacheSyncMessage implements Serializable {
     }
 
     private String buildNewTraceId(String trace_id) {
-        /*
-         sb.append(CacheConsts.SPLIT);
-         sb.append(this.getInstanceId());
-        */
         return CacheConsts.PREFIX_CACHE_MSG + CacheConsts.SPLIT_SINGLE + trace_id;
     }
 

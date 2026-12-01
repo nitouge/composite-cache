@@ -72,7 +72,11 @@ public class CompositeCacheConfiguration {
     private final CompositeCacheProperties properties;
 
     /**
-     * 自定义缓存配置
+     * 自定义缓存配置。
+     *
+     * <p>本类没有 {@code Environment} 字段，故仍需以参数注入（不存在"参数遮蔽类字段"的问题）；
+     * 最终生效配置的日志统一在此打印，避免 {@code @PostConstruct init()} 早于本方法执行而打印出
+     * 与实际不符的 "default"（S1-8）。
      */
     @Bean
     @ConditionalOnMissingBean(CacheConfig.class)
@@ -117,7 +121,13 @@ public class CompositeCacheConfiguration {
 
         // 验证配置
         CacheConfigValidator.validate(config);
-        log.info("Cache configuration validated successfully");
+        // 在此打印"最终生效"配置：init() 属于配置类自身的生命周期，早于本 @Bean 方法执行，读不到真实生效值（S1-8）
+        log.info("Cache configuration resolved and validated: cacheMode={}, l1={}, l2={}, allowNullValues={}, instanceId={}",
+                config.getCacheMode(),
+                config.getComposite().getL1CacheType(),
+                config.getComposite().getL2CacheType(),
+                config.isAllowNullValues(),
+                config.getInstanceId());
 
         return config;
     }
@@ -331,10 +341,14 @@ public class CompositeCacheConfiguration {
      * 删除失败补偿器（opt-in：composite-cache.config.consistency.delete-compensation=true）
      *
      * <p>开启后会被自动接入 {@code CompositeCache.evict()} 的写删路径：L2 删除失败时记录，由后台任务重试。
+     *
+     * <p>仅当存在 {@link RedissonClient} 时才注册：补偿记录存放在 Redis 队列中，无 Redis 时该 Bean
+     * 只会启动一个空转的调度线程并周期性 warn，属于无效后台任务（S1-6）。
      */
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean(CacheDeleteCompensation.class)
     @ConditionalOnProperty(name = "composite-cache.config.consistency.delete-compensation", havingValue = "true")
+    @ConditionalOnBean(RedissonClient.class)
     public CacheDeleteCompensation cacheDeleteCompensation(
             CacheConfig cacheConfig,
             @Autowired(required = false) RedissonClient redissonClient) {
@@ -375,13 +389,17 @@ public class CompositeCacheConfiguration {
     }
 
     /**
-     * 初始化日志
+     * 初始化日志。
+     *
+     * <p>注意：{@code @PostConstruct} 早于本类中 {@code cacheConfig()} 的 {@code @Bean} 方法执行，
+     * 此处读不到"最终生效"的 CacheConfig（例如无 Redisson 时的 L1 降级），故只打印属性快照；
+     * 最终生效配置在 {@code cacheConfig()} 中打印（S1-8）。
      */
     @PostConstruct
     public void init() {
-        log.info("Composite Cache initialized, cacheMode={}, keyGeneratorStrategy={}",
-                properties.getConfig() != null ? properties.getConfig().getCacheMode() : "default",
-                properties.getKeyGeneratorStrategy());
+        log.info("Composite Cache starter initializing, keyGeneratorStrategy={}, persistentConfigPresent={}",
+                properties.getKeyGeneratorStrategy(),
+                properties.getConfig() != null);
     }
 
 }

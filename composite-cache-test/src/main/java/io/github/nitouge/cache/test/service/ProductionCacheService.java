@@ -20,7 +20,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 生产级缓存服务（综合方案）
+ * 对照示例：手工实现"综合方案"（生产请优先使用框架能力）
  *
  * <h3>核心策略</h3>
  * <ul>
@@ -81,7 +81,10 @@ public class ProductionCacheService {
     private static final long LOGICAL_EXPIRE_TIME = 3600000;
     
     /**
-     * 刷新线程池
+     * 刷新线程池。
+     *
+     * <p>本类为"手工实现对照示例"，因此该池由 Spring 生命周期管理：销毁时在 {@link #shutdown()} 中关闭
+     * （此前只有 daemon 兜底，脱离容器生命周期，属反模式，见 T1-2）。
      */
     private final ThreadPoolExecutor refreshExecutor = new ThreadPoolExecutor(
         5, 10, 60, TimeUnit.SECONDS,
@@ -92,6 +95,23 @@ public class ProductionCacheService {
             .build(),
         new ThreadPoolExecutor.DiscardPolicy() // 刷新为尽力而为：队列满时直接丢弃，不影响主流程、不抛异常
     );
+
+    /**
+     * 容器关闭时停止刷新线程池（示例工程也应正确释放资源）。
+     */
+    @javax.annotation.PreDestroy
+    public void shutdown() {
+        refreshExecutor.shutdown();
+        try {
+            if (!refreshExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                refreshExecutor.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            refreshExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+        log.info("ProductionCacheService refreshExecutor shutdown");
+    }
     
     /**
      * 带版本号和逻辑过期的缓存值
