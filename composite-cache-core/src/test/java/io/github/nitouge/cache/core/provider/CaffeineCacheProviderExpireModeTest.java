@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 验证 L1 过期模式（WRITE/ACCESS）被 {@link CaffeineCacheProvider} 真正应用到 Caffeine 的
- * expireAfterWrite / expireAfterAccess 策略（注解 expireMode 接线后端到端生效的核心依据）。
+ * 验证L1过期模式（WRITE/ACCESS）被 {@link CaffeineCacheProvider} 真正应用到Caffeine的
+ * expireAfterWrite / expireAfterAccess 策略（注解expireMode接线后端到端生效的核心依据）。
  *
  */
 public class CaffeineCacheProviderExpireModeTest {
@@ -23,7 +23,7 @@ public class CaffeineCacheProviderExpireModeTest {
     @SuppressWarnings("unchecked")
     private Cache<Object, Object> buildNativeCache(CacheExpireModeEnum mode) {
         CacheConfig config = new CacheConfig();
-        config.getCaffeine().setManualCache(true); // 手动缓存：避免构建 LoadingCache 的 loader 依赖
+        config.getCaffeine().setManualCache(true); // 手动缓存：避免构建LoadingCache的loader依赖
         CaffeineCacheProvider provider = new CaffeineCacheProvider(config);
 
         L1CacheSetting l1 = new L1CacheSetting();
@@ -35,7 +35,7 @@ public class CaffeineCacheProviderExpireModeTest {
         setting.setL1CacheSetting(l1);
 
         L1Cache l1Cache = provider.build("test", setting);
-        return (Cache<Object, Object>) ((CaffeineCache) l1Cache).getActualCache();
+        return ((CaffeineCache) l1Cache).getActualCache();
     }
 
     @Test

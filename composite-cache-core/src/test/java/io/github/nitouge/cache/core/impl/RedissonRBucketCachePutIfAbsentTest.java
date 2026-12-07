@@ -21,12 +21,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link RedissonRBucketCache#putIfAbsent} 回归测试（C3-2）。
+ * {@link RedissonRBucketCache#putIfAbsent} 回归测试。
  *
- * <p>此前 putIfAbsent 直接 {@code trySet(value)}，不做 NullValue 转换/逻辑过期/降级，相对父类默认退化。
- * 修复后与 put 对齐：null 值写入 {@link NullValueWrapper} 占位（带 NullValue TTL），旧值解包返回。
+ * <p>此前putIfAbsent直接 {@code trySet(value)}，不做NullValue转换/逻辑过期/降级，相对父类默认退化。
+ * 修复后与put对齐：null值写入 {@link NullValueWrapper} 占位（带NullValue TTL），旧值解包返回。
  *
- * <p>实现已从 {@code trySet} 收敛为 Redisson 的 {@code setIfAbsent}（保留"不存在才写"的原子语义），
+ * <p>实现已从 {@code trySet} 收敛为Redisson的 {@code setIfAbsent}（保留"不存在才写"的原子语义），
  * 故断言也相应更新，避免用例与实现漂移。
  */
 public class RedissonRBucketCachePutIfAbsentTest {
@@ -36,7 +36,7 @@ public class RedissonRBucketCachePutIfAbsentTest {
     public void putIfAbsent_nullValue_storesNullValueWrapper_andReturnsOldUnwrapped() {
         CacheConfig config = new CacheConfig();
         config.getRedis().setLoadStrategy(RedisLoadStrategyEnum.NONE);
-        // allowNullValues 默认 true
+        // allowNullValues默认true
         CacheSetting setting = new CacheSetting();
         setting.setL2CacheSetting(new L2CacheSetting());
 
@@ -51,7 +51,7 @@ public class RedissonRBucketCachePutIfAbsentTest {
 
         // 旧值解包：NullValue → null
         assertThat(old).isNull();
-        // 修复后：写入 NullValueWrapper 占位（NullValue 命中 TTL 分支，走 setIfAbsent(value, Duration)），而非裸 null
+        // 修复后：写入NullValueWrapper 占位（NullValue命中TTL分支，走setIfAbsent(value, Duration)），而非裸null
         verify(bucket).setIfAbsent(any(NullValueWrapper.class), any(Duration.class));
     }
 }

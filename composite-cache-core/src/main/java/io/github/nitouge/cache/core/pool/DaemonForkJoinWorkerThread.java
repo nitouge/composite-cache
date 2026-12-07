@@ -12,8 +12,8 @@ import java.util.concurrent.ForkJoinWorkerThread;
  * <p>特性：</p>
  * <ul>
  *   <li>守护线程 + NORM_PRIORITY</li>
- *   <li>统一 UncaughtExceptionHandler 兜底异常日志</li>
- *   <li>终止时清理 MDC 上下文（防止线程复用导致上下文泄漏）</li>
+ *   <li>统一UncaughtExceptionHandler兜底异常日志</li>
+ *   <li>终止时清理MDC上下文（防止线程复用导致上下文泄漏）</li>
  * </ul>
  */
 final class DaemonForkJoinWorkerThread extends ForkJoinWorkerThread {
@@ -30,15 +30,15 @@ final class DaemonForkJoinWorkerThread extends ForkJoinWorkerThread {
 
     /**
      * 线程终止时的清理钩子。
-     * <p>主要职责：清除可能残留的 MDC 上下文，防止线程被 ForkJoinPool 复用时携带脏数据。</p>
+     * <p>主要职责：清除可能残留的MDC上下文，防止线程被ForkJoinPool复用时携带脏数据。</p>
      */
     @Override
     protected void onTermination(Throwable exception) {
-        // 先清理 MDC，再调用父类逻辑
+        // 先清理MDC，再调用父类逻辑
         try {
             org.slf4j.MDC.clear();
         } catch (Throwable ignored) {
-            // MDC.clear() 不应抛出异常，但防御性处理避免掩盖真正的 termination 逻辑
+            // MDC.clear()不应抛出异常，但防御性处理避免掩盖真正的termination逻辑
         }
 
         super.onTermination(exception);
@@ -51,11 +51,10 @@ final class DaemonForkJoinWorkerThread extends ForkJoinWorkerThread {
     // ==================== 内部异常处理器 ====================
 
     /**
-     * 将未捕获异常以 ERROR 级别记录到 SLF4J。
-     * <p>ForkJoinWorkerThread 的异常不会传播到提交方，必须在此兜底。</p>
+     * 将未捕获异常以ERROR级别记录到SLF4J。
+     * <p>ForkJoinWorkerThread的异常不会传播到提交方，必须在此兜底。</p>
      */
-    private static final class UncaughtExceptionLogger
-            implements Thread.UncaughtExceptionHandler {
+    private static final class UncaughtExceptionLogger implements Thread.UncaughtExceptionHandler {
 
         static final UncaughtExceptionLogger INSTANCE = new UncaughtExceptionLogger();
 
@@ -63,8 +62,7 @@ final class DaemonForkJoinWorkerThread extends ForkJoinWorkerThread {
 
         @Override
         public void uncaughtException(Thread t, Throwable e) {
-            log.error("Uncaught exception in ForkJoinWorkerThread [{}]: {}",
-                    t.getName(), e.getMessage(), e);
+            log.error("Uncaught exception in ForkJoinWorkerThread [{}]: {}", t.getName(), e.getMessage(), e);
         }
     }
 }

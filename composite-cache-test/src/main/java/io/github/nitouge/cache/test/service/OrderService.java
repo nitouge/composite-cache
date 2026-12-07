@@ -59,7 +59,7 @@ public class OrderService {
     }
 
     /**
-     * 根据商品ID查询订单列表（带缓存）。独立 cacheName 隔离键空间（同上）。
+     * 根据商品ID查询订单列表（带缓存）。独立cacheName隔离键空间（同上）。
      */
     @CacheAble(
             cacheName = "orders_by_product",

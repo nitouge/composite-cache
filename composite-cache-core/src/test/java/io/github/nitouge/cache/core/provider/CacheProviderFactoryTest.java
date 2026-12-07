@@ -9,7 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link CacheProviderFactory} 的 fail-fast 与分派测试（C5-5）。
+ * {@link CacheProviderFactory} 的fail-fast与分派测试。
  */
 public class CacheProviderFactoryTest {
 

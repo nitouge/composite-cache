@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 /**
  * 复合缓存测试应用
  *
- * <p>测试应用，演示 Composite Cache 的使用
+ * <p>测试应用，演示Composite Cache的使用
  *
  */
 @SpringBootApplication

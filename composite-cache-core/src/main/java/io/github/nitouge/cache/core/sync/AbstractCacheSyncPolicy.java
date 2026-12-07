@@ -29,7 +29,7 @@ public abstract class AbstractCacheSyncPolicy<C> implements CacheSyncPolicy<C> {
     private MessageListener<CacheSyncMessage> cacheMessageListener;
 
     /**
-     * 实际的客户端对象（如 RedissonClient、Properties 等）
+     * 实际的客户端对象（如RedissonClient、Properties等）
      */
     private C actualClient;
 

@@ -18,27 +18,27 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * 组合多级缓存的 Actuator 管理端点（id = {@code compositecache}）。
+ * 组合多级缓存的Actuator管理端点（id = {@code compositecache}）。
  *
- * <p>opt-in：仅在引入 Spring Boot Actuator 且<b>显式暴露</b>后生效，例如：
+ * <p>opt-in：仅在引入Spring Boot Actuator且<b>显式暴露</b>后生效，例如：
  * <pre>management.endpoints.web.exposure.include=compositecache</pre>
  *
  * <h3>提供的操作</h3>
  * <ul>
- *   <li>{@code GET    /actuator/compositecache}        —— 全局命中率 + 各缓存概览（类型/L1 条目数/命中统计）</li>
+ *   <li>{@code GET    /actuator/compositecache}        —— 全局命中率 + 各缓存概览（类型/L1条目数/命中统计）</li>
  *   <li>{@code GET    /actuator/compositecache/{name}} —— 单个缓存详情</li>
  *   <li>{@code POST   /actuator/compositecache/{name}} —— 请求体 {@code {"key":"xxx"}} 逐出指定 key</li>
  *   <li>{@code DELETE /actuator/compositecache}        —— 清空所有缓存</li>
  *   <li>{@code DELETE /actuator/compositecache/{name}} —— 清空指定缓存</li>
  * </ul>
  *
- * <p>命中统计来自可选的 {@link CacheStatisticsAggregator}（未启用 metrics 时为 {@code null}，
- * 此时只返回缓存清单与可执行的写操作，不含 stats）。
+ * <p>命中统计来自可选的 {@link CacheStatisticsAggregator}（未启用metrics时为 {@code null}，
+ * 此时只返回缓存清单与可执行的写操作，不含stats）。
  *
- * <p>设计对标 Spring 自带的 {@code CachesEndpoint}（同一端点上以 {@code @Selector} 参数数量区分读/删操作）。
+ * <p>设计对标Spring自带的 {@code CachesEndpoint}（同一端点上以 {@code @Selector} 参数数量区分读/删操作）。
  *
- * <p><b>未知 cacheName 的语义不统一</b>：读操作（{@link #cache(String)}）返回 {@code null} → HTTP 404；
- * 而 {@link #clear(String)} / {@link #evict(String, String)} 返回 {@code {error}} 体且 HTTP 200。
+ * <p><b>未知cacheName的语义不统一</b>：读操作（{@link #cache(String)}）返回 {@code null} → HTTP 404；
+ * 而 {@link #clear(String)} / {@link #evict(String, String)} 返回 {@code {error}} 体且HTTP 200。
  * 此为运维端点，仅供人工或脚本调用，未做归一化处理。
  *
  */
@@ -49,7 +49,7 @@ public class CompositeCacheEndpoint {
     private final CacheManager cacheManager;
 
     /**
-     * 命中统计聚合器，可为 {@code null}（未启用 metrics 时）。
+     * 命中统计聚合器，可为 {@code null}（未启用metrics时）。
      */
     private final CacheStatisticsAggregator aggregator;
 
@@ -125,7 +125,7 @@ public class CompositeCacheEndpoint {
     }
 
     /**
-     * 逐出指定缓存中的某个 key（请求体提供 {@code key}）。
+     * 逐出指定缓存中的某个key（请求体提供 {@code key}）。
      */
     @WriteOperation
     public Map<String, Object> evict(@Selector String name, String key) {
@@ -147,7 +147,7 @@ public class CompositeCacheEndpoint {
     }
 
     /**
-     * 描述单个缓存：类型、是否允许 null 值、L1 条目数（best-effort）与命中统计。
+     * 描述单个缓存：类型、是否允许null值、L1条目数（best-effort）与命中统计。
      */
     private Map<String, Object> describe(String name) {
         Map<String, Object> m = new LinkedHashMap<>();
@@ -155,12 +155,12 @@ public class CompositeCacheEndpoint {
         if (cache != null) {
             m.put("type", cache.getCacheType());
             m.put("allowNullValues", cache.isAllowNullValues());
-            // L1 条目数：仅组合缓存可直接取，失败不影响其它字段
+            // L1条目数：仅组合缓存可直接取，失败不影响其它字段
             if (cache instanceof CompositeCache) {
                 try {
                     m.put("l1Size", ((CompositeCache) cache).getL1Cache().size());
                 } catch (Exception ignore) {
-                    // ignore：size 不可用时跳过
+                    // ignore：size不可用时跳过
                 }
             }
         }
@@ -195,7 +195,7 @@ public class CompositeCacheEndpoint {
     }
 
     /**
-     * 命中率保留 4 位小数。
+     * 命中率保留4位小数。
      */
     private double round(double v) {
         return Math.round(v * 10000.0) / 10000.0;

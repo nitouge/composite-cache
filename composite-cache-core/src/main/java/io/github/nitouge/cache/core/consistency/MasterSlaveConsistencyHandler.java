@@ -36,7 +36,7 @@ public class MasterSlaveConsistencyHandler {
     private final RedissonClient redissonClient;
 
     /**
-     * @param redissonClient Redisson 客户端（可为 null，此时所有写标记操作降级为空操作）
+     * @param redissonClient Redisson客户端（可为null，此时所有写标记操作降级为空操作）
      */
     public MasterSlaveConsistencyHandler(RedissonClient redissonClient) {
         this.redissonClient = redissonClient;

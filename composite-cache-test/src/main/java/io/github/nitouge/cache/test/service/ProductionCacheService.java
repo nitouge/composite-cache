@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  * <h3>说明（重要）</h3>
  * <p>本类是<b>手工综合实现，仅作对照/进阶参考</b>。<b>生产中推荐直接用框架能力，无需手搓</b>：
  * 逻辑过期 + 异步单飞刷新已由 {@code redis.loadStrategy=LOGICAL_EXPIRE} 内置（{@code RedissonRBucketCache}
- * 用 Redisson RLock 做正确的跨实例单飞刷新）；防穿透/雪崩/降级/删除补偿/主从读主标记也都有现成开关与组件，
+ * 用Redisson RLock做正确的跨实例单飞刷新）；防穿透/雪崩/降级/删除补偿/主从读主标记也都有现成开关与组件，
  * 配合 {@code @CacheAble} / {@code CacheTemplate} 即可。{@code checkConsistency}/{@code fixInconsistency}
  * 等方法仅作演示。
  *
@@ -83,8 +83,8 @@ public class ProductionCacheService {
     /**
      * 刷新线程池。
      *
-     * <p>本类为"手工实现对照示例"，因此该池由 Spring 生命周期管理：销毁时在 {@link #shutdown()} 中关闭
-     * （此前只有 daemon 兜底，脱离容器生命周期，属反模式，见 T1-2）。
+     * <p>本类为"手工实现对照示例"，因此该池由Spring生命周期管理：销毁时在 {@link #shutdown()} 中关闭
+     * （此前只有daemon兜底，脱离容器生命周期，属反模式）。
      */
     private final ThreadPoolExecutor refreshExecutor = new ThreadPoolExecutor(
         5, 10, 60, TimeUnit.SECONDS,
@@ -183,8 +183,8 @@ public class ProductionCacheService {
             log.info("Cache logically expired, productId={}, age={}ms",
                 productId, cacheValue.getAge());
             // 用分布式锁做异步刷新单飞：只放一个请求/实例去刷新，避免重复回源。
-            // （原先的 synchronized(cacheValue) 无效——cacheValue 是每次从 Redis 反序列化出的新对象，
-            //  不同请求锁的是不同对象，且 refreshing 标记不会写回 Redis。框架的 LOGICAL_EXPIRE 已内置正确单飞。）
+            // （原先的synchronized(cacheValue) 无效——cacheValue是每次从Redis反序列化出的新对象，
+            //  不同请求锁的是不同对象，且refreshing标记不会写回Redis。框架的LOGICAL_EXPIRE已内置正确单飞。）
             refreshExecutor.execute(() -> tryRefreshWithLock(productId));
         }
         
@@ -286,8 +286,8 @@ public class ProductionCacheService {
     }
     
     /**
-     * 异步刷新单飞：用分布式锁保证同一 key 同一时刻只有一个刷新在进行（跨请求/跨实例）。
-     * <p>在<b>执行线程内</b> tryLock/unlock（Redisson RLock 线程绑定，不能跨线程解锁），并加租约兜底防死锁。
+     * 异步刷新单飞：用分布式锁保证同一key同一时刻只有一个刷新在进行（跨请求/跨实例）。
+     * <p>在<b>执行线程内</b> tryLock/unlock（Redisson RLock线程绑定，不能跨线程解锁），并加租约兜底防死锁。
      */
     private void tryRefreshWithLock(Long productId) {
         RLock refreshLock = redissonClient.getLock("lock:refresh:" + CACHE_NAME + ":" + productId);

@@ -22,7 +22,7 @@ import java.util.UUID;
 public class CacheConfig {
 
     /**
-     * 缓存实例id，默认值为前缀 + 随机 UUID（去掉连字符）
+     * 缓存实例id，默认值为前缀 + 随机UUID（去掉连字符）
      */
     private String instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + UUID.randomUUID().toString().replace("-", "");
 
@@ -112,7 +112,7 @@ public class CacheConfig {
         private boolean manualCache = false;
 
         /**
-         * 是否自动刷新过期缓存（true表示是，false 表示否）
+         * 是否自动刷新过期缓存（true表示是，false表示否）
          */
         private boolean autoRefreshExpireCache = false;
 
@@ -133,11 +133,11 @@ public class CacheConfig {
         private Long publishMsgPeriodMilliSeconds = 500L;
 
         /**
-         * 过期刷新单次 sweep 的时间预算（毫秒，默认 10s）。
+         * 过期刷新单次sweep的时间预算（毫秒，默认10s）。
          *
-         * <p>{@code refreshAllExpiredCache} 在刷新调度线程上逐 key 同步回源（仅过期项会真正重载），
-         * 当大量 key 同时过期且回源较慢时，单次 sweep 可能长期占用调度线程、造成后续刷新积压。
-         * 超过该预算后本轮停止处理剩余 key（由下一次周期任务继续），给调度线程一个上界。
+         * <p>{@code refreshAllExpiredCache} 在刷新调度线程上逐key同步回源（仅过期项会真正重载），
+         * 当大量key同时过期且回源较慢时，单次sweep可能长期占用调度线程、造成后续刷新积压。
+         * 超过该预算后本轮停止处理剩余key（由下一次周期任务继续），给调度线程一个上界。
          *
          * <p>{@code <= 0} 表示不限时（不推荐）。
          */
@@ -146,7 +146,7 @@ public class CacheConfig {
     }
 
     /**
-     * Caffeine 缓存特定配置
+     * Caffeine缓存特定配置
      */
     @Getter
     @Setter
@@ -156,7 +156,7 @@ public class CacheConfig {
     }
 
     /**
-     * Guava 缓存特定配置
+     * Guava缓存特定配置
      */
     @Getter
     @Setter
@@ -166,7 +166,7 @@ public class CacheConfig {
     }
 
     /**
-     * Redis 缓存特定配置
+     * Redis缓存特定配置
      */
     @Getter
     @Setter
@@ -182,60 +182,60 @@ public class CacheConfig {
         private boolean lock = false;
 
         /**
-         * 加载数据时是调用 tryLock()，还是 lock()
+         * 加载数据时是调用tryLock()，还是lock()
          * 注：
-         * tryLock() 只有一个请求执行加载动作，其他并发请求直接返回失败
-         * lock() 只有一个请求执行加载动作，其他并发请求会阻塞直到获得锁
+         * tryLock()只有一个请求执行加载动作，其他并发请求直接返回失败
+         * lock()只有一个请求执行加载动作，其他并发请求会阻塞直到获得锁
          */
         private boolean tryLock = true;
 
         /**
-         * L2 失效后的回源策略：NONE（不加保护）/ LOCK（分布式锁）/ LOGICAL_EXPIRE（逻辑过期）。
-         * <p>未显式配置时为 null，运行时通过 {@link #getEffectiveLoadStrategy()} 依据 {@link #lock} 推导，
+         * L2失效后的回源策略：NONE（不加保护）/ LOCK（分布式锁）/ LOGICAL_EXPIRE（逻辑过期）。
+         * <p>未显式配置时为null，运行时通过 {@link #getEffectiveLoadStrategy()} 依据 {@link #lock} 推导，
          * 以保持与旧配置的向后兼容。
          */
         private RedisLoadStrategyEnum loadStrategy;
 
         /**
-         * 逻辑过期模式下，物理 TTL 相对逻辑 TTL 的放大倍数。
+         * 逻辑过期模式下，物理TTL相对逻辑TTL的放大倍数。
          * <ul>
-         *   <li>如果 = 0：不设置物理 TTL（Redis key 永不过期），完全依赖逻辑过期机制</li>
-         *   <li>如果 >= 1：设置物理 TTL = 逻辑 TTL × 该倍数，作为兜底保护，防止异步刷新失败导致脏数据永久存在</li>
+         *   <li>如果= 0：不设置物理TTL（Redis key永不过期），完全依赖逻辑过期机制</li>
+         *   <li>如果>= 1：设置物理TTL = 逻辑TTL × 该倍数，作为兜底保护，防止异步刷新失败导致脏数据永久存在</li>
          * </ul>
-         * <p>默认值为 2，即物理 TTL 是逻辑 TTL 的 2 倍，提供兜底保护。
+         * <p>默认值为2，即物理TTL 是逻辑TTL的2倍，提供兜底保护。
          * <p><b>注意</b>：使用逻辑过期策略时，必须配置正数的过期时间，否则会抛出异常。
          */
         private int logicalExpirePhysicalTtlFactor = 2;
 
         /**
-         * TTL 随机抖动比例（{@code >=0}），用于缓解<b>缓存雪崩</b>（大量 key 同一时刻集体过期）。
-         * <p>实际写入 TTL = {@code base + random[0, base*ratio]}，即在基础 TTL 上最多上浮 {@code ratio}。
-         * <p>默认 {@code 0.1}（上浮 10%）。设为 {@code 0} 关闭抖动。
-         * 仅对设置了正数 TTL 的缓存项生效；永久缓存项（TTL<=0）不受影响。NullValue 的 TTL 同样参与抖动。
+         * TTL随机抖动比例（{@code >=0}），用于缓解<b>缓存雪崩</b>（大量key同一时刻集体过期）。
+         * <p>实际写入TTL = {@code base + random[0, base*ratio]}，即在基础TTL上最多上浮 {@code ratio}。
+         * <p>默认 {@code 0.1}（上浮10%）。设为 {@code 0} 关闭抖动。
+         * 仅对设置了正数TTL的缓存项生效；永久缓存项（TTL<=0）不受影响。NullValue的TTL同样参与抖动。
          */
         private double ttlJitterRatio = 0.1;
 
         /**
-         * 是否启用 <b>L2 运行期降级</b>（熔断）：Redis 抖动/不可用时，读自动降级为"仅 L1 + 回源 DB"、
-         * 写安全跳过，避免每个请求卡在 Redis 超时上；Redis 恢复后自动闭合。
-         * <p><b>默认关闭</b>：开启后会吞掉 L2 的连接类异常（不再向上抛出），属于语义变化，请按需显式开启。
-         * 仅对 Redisson 连接类异常（{@code RedisException}，含超时/连接失败）生效；序列化等其它异常照常抛出。
+         * 是否启用 <b>L2运行期降级</b>（熔断）：Redis抖动/不可用时，读自动降级为"仅L1 + 回源DB"、
+         * 写安全跳过，避免每个请求卡在Redis超时上；Redis恢复后自动闭合。
+         * <p><b>默认关闭</b>：开启后会吞掉L2的连接类异常（不再向上抛出），属于语义变化，请按需显式开启。
+         * 仅对Redisson连接类异常（{@code RedisException}，含超时/连接失败）生效；序列化等其它异常照常抛出。
          */
         private boolean degradeEnabled = false;
 
         /**
-         * 降级熔断：连续失败达到该阈值则打开熔断（短路降级）。默认 5。
+         * 降级熔断：连续失败达到该阈值则打开熔断（短路降级）。默认5。
          */
         private int degradeFailureThreshold = 5;
 
         /**
-         * 降级熔断：打开后的短路持续时间（毫秒），到期进入半开试探。默认 10000。
+         * 降级熔断：打开后的短路持续时间（毫秒），到期进入半开试探。默认10000。
          */
         private long degradeOpenMillis = 10_000L;
 
         /**
-         * 降级期间回源 DB 的最大并发数（保护 DB），{@code <=0} 表示不限制。
-         * <p>注：L1（LoadingCache）已对同一 key 提供单飞保护，本项是对总并发的额外上限。默认 0（不限制）。
+         * 降级期间回源DB的最大并发数（保护DB），{@code <=0} 表示不限制。
+         * <p>注：L1（LoadingCache）已对同一key提供单飞保护，本项是对总并发的额外上限。默认0（不限制）。
          */
         private int degradeMaxConcurrentLoads = 0;
 
@@ -250,10 +250,10 @@ public class CacheConfig {
         }
 
         /**
-         * 是否使用缓存名称作为 Redis key 的前缀（默认 true）。
+         * 是否使用缓存名称作为Redis key的前缀（默认true）。
          *
          * <p>配置键：{@code composite-cache.config.redis.use-prefix}。
-         * <p>注意：{@code false} 时多个 cacheName 可能共用同一 key 空间，且 {@code clear()} 不支持（需前缀才能 SCAN）。
+         * <p>注意：{@code false} 时多个cacheName可能共用同一key空间，且 {@code clear()} 不支持（需前缀才能SCAN）。
          */
         private boolean usePrefix = true;
 
@@ -268,7 +268,7 @@ public class CacheConfig {
         private int batchSize = 50;
 
         /**
-         * Redisson 的yaml配置文件
+         * Redisson的yaml配置文件
          */
         private String redissonYamlConfig;
 
@@ -302,7 +302,7 @@ public class CacheConfig {
     public static class ConsistencyConfig implements Config {
 
         /**
-         * 是否启用延迟双删（evict 后延迟一段时间再删一次，缓解主从/同步延迟导致的脏数据）
+         * 是否启用延迟双删（evict后延迟一段时间再删一次，缓解主从/同步延迟导致的脏数据）
          */
         private boolean delayedDoubleDelete = false;
 
@@ -312,8 +312,8 @@ public class CacheConfig {
         private long delayedDoubleDeleteMillis = 500L;
 
         /**
-         * 是否启用删除失败补偿（evict 时 L2 删除失败则记录，由后台任务定期重试）
-         * <p>需要 Redis 可用。
+         * 是否启用删除失败补偿（evict时L2删除失败则记录，由后台任务定期重试）
+         * <p>需要Redis可用。
          */
         private boolean deleteCompensation = false;
 
@@ -328,7 +328,7 @@ public class CacheConfig {
         private long deleteCompensationIntervalSeconds = 60L;
 
         /**
-         * 是否注册主从一致性处理器 Bean（{@code MasterSlaveConsistencyHandler}，编程式使用）
+         * 是否注册主从一致性处理器Bean（{@code MasterSlaveConsistencyHandler}，编程式使用）
          */
         private boolean masterSlave = false;
     }
@@ -343,14 +343,14 @@ public class CacheConfig {
     public static class PenetrationConfig implements Config {
 
         /**
-         * 是否注册布隆过滤器 Bean（默认本地 Guava 实现），用于防穿透前置拦截。默认关闭。
-         * <p>开启后<b>仍需</b>对每个 cacheName 显式 {@code register/warmUp}（装入全量合法 key）才会生效；
-         * 未注册的 cacheName 不受影响。见 {@code CacheBloomFilter}。
+         * 是否注册布隆过滤器Bean（默认本地Guava实现），用于防穿透前置拦截。默认关闭。
+         * <p>开启后<b>仍需</b>对每个cacheName显式 {@code register/warmUp}（装入全量合法key）才会生效；
+         * 未注册的cacheName不受影响。见 {@code CacheBloomFilter}。
          */
         private boolean bloomEnabled = false;
 
         /**
-         * 布隆过滤器默认预期容量（register/warmUp 未显式指定时使用）。
+         * 布隆过滤器默认预期容量（register/warmUp未显式指定时使用）。
          */
         private long bloomExpectedInsertions = 1_000_000L;
 
@@ -385,21 +385,21 @@ public class CacheConfig {
         private boolean async;
 
         /**
-         * REDIS 同步策略是否使用<b>可靠版</b>（{@code EnhancedRedisCacheSyncPolicy}）。
-         * <p>默认 true：开启消息版本门控（防乱序）+ messageId 去重 + 失败补偿。
-         * 设为 false 回退到基础版 {@code RedisCacheSyncPolicy}（仅 Pub/Sub，无上述保障）。
-         * <p>注意：版本门控基于发布方本地时钟（毫秒时间戳），跨实例需依赖 NTP 时钟同步；
+         * REDIS同步策略是否使用<b>可靠版</b>（{@code EnhancedRedisCacheSyncPolicy}）。
+         * <p>默认true：开启消息版本门控（防乱序）+ messageId去重 + 失败补偿。
+         * 设为false回退到基础版 {@code RedisCacheSyncPolicy}（仅Pub/Sub，无上述保障）。
+         * <p>注意：版本门控基于发布方本地时钟（毫秒时间戳），跨实例需依赖NTP时钟同步；
          * 时钟漂移较大时可关闭本项或改善时钟同步。仅对 {@code msgType=REDIS} 生效。
          */
         private boolean enhanced = true;
 
         /**
-         * 可靠版策略是否启用 ACK 确认（发布后等待消费方确认，未确认则重试）。默认关闭。
+         * 可靠版策略是否启用ACK确认（发布后等待消费方确认，未确认则重试）。默认关闭。
          */
         private boolean enableAck = false;
 
         /**
-         * 可靠版策略发布消息失败时的最大重试次数。默认 3。
+         * 可靠版策略发布消息失败时的最大重试次数。默认3。
          */
         private int maxRetries = 3;
 

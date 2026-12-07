@@ -1,9 +1,9 @@
 package io.github.nitouge.cache.annotation.key;
 
 /**
- * 缓存 Key 生成器工厂类
+ * 缓存Key生成器工厂类
  *
- * <p>提供统一的 Key 生成器创建方法。
+ * <p>提供统一的Key生成器创建方法。
  *
  * <h3>支持的生成器</h3>
  * <ul>
@@ -81,8 +81,8 @@ public class CacheKeyGeneratorFactory {
      *
      * <p>默认配置：
      * <ul>
-     *   <li>Key 长度阈值：200 字符</li>
-     *   <li>最大嵌套深度：5 层</li>
+     *   <li>Key长度阈值：200字符</li>
+     *   <li>最大嵌套深度：5层</li>
      * </ul>
      *
      * @return 智能生成器
@@ -94,7 +94,7 @@ public class CacheKeyGeneratorFactory {
     /**
      * 获取智能生成器（自定义配置）
      *
-     * @param keyLengthThreshold Key 长度阈值，超过此长度使用 MD5
+     * @param keyLengthThreshold Key长度阈值，超过此长度使用MD5
      * @param maxNestingDepth 最大嵌套深度
      * @return 智能生成器
      */

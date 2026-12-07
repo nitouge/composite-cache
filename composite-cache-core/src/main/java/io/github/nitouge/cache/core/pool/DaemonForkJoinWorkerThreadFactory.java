@@ -14,14 +14,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  *
  * <p>生成的线程具有以下特征：</p>
  * <ul>
- *   <li>守护线程（不阻止 JVM 退出）</li>
+ *   <li>守护线程（不阻止JVM 出）</li>
  *   <li>固定优先级 {@link Thread#NORM_PRIORITY}</li>
- *   <li>线程名格式：{@code {prefix}-worker-{seq}}，序号从 1 开始单调递增</li>
- *   <li>统一的 UncaughtExceptionHandler，确保异常不被静默吞掉</li>
+ *   <li>线程名格式：{@code {prefix}-worker-{seq}}，序号从1开始单调递增</li>
+ *   <li>统一的UncaughtExceptionHandler，确保异常不被静默吞掉</li>
  * </ul>
  */
-public final class DaemonForkJoinWorkerThreadFactory
-        implements ForkJoinPool.ForkJoinWorkerThreadFactory {
+public final class DaemonForkJoinWorkerThreadFactory implements ForkJoinPool.ForkJoinWorkerThreadFactory {
 
     private static final Logger log = LoggerFactory.getLogger(DaemonForkJoinWorkerThreadFactory.class);
 
@@ -34,9 +33,9 @@ public final class DaemonForkJoinWorkerThreadFactory
     }
 
     /**
-     * @param threadNamePrefix 线程名前缀，不可为 null 或空白
-     * @throws NullPointerException     如果 threadNamePrefix 为 null
-     * @throws IllegalArgumentException 如果 threadNamePrefix 去除空白后为空
+     * @param threadNamePrefix 线程名前缀，不可为null或空白
+     * @throws NullPointerException     如果threadNamePrefix为null
+     * @throws IllegalArgumentException 如果threadNamePrefix去除空白后为空
      */
     public DaemonForkJoinWorkerThreadFactory(String threadNamePrefix) {
         Objects.requireNonNull(threadNamePrefix, "threadNamePrefix must not be null");

@@ -7,7 +7,7 @@ import lombok.experimental.Accessors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 一级（本地，如 Caffeine/Guava）缓存的运行期设置。
+ * 一级（本地，如Caffeine/Guava）缓存的运行期设置。
  *
  */
 @Data

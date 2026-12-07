@@ -15,7 +15,7 @@ import java.util.function.Function;
 /**
  * 默认编程式缓存门面实现。
  *
- * <p>单键与批量操作均委托底层 {@link Cache}，以原始业务 key（或自定义 keyBuilder）为缓存 key，
+ * <p>单键与批量操作均委托底层 {@link Cache}，以原始业务key（或自定义keyBuilder）为缓存key，
  * 与注解 {@code keyExpr} 一致。{@link io.github.nitouge.cache.core.api.CacheService} 也构建在本门面之上。
  *
  */
@@ -163,7 +163,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
             return mainData;
         }
         try {
-            // 约定：relatedLoader 通过副作用把关联数据挂到主数据对象上；返回值仅供调用方使用
+            // 约定：relatedLoader通过副作用把关联数据挂到主数据对象上；返回值仅供调用方使用
             relatedLoader.apply(mainData);
         } catch (Exception e) {
             log.error("Failed to load related data for cache: {}", cacheName, e);

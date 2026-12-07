@@ -32,8 +32,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 缓存难题「演示端点」：穿透 / 雪崩 / 布隆 / 降级。
  *
  * <p>用编程式 {@link CacheTemplate} 配合可观测的"回源(DB)计数器"，直观展示框架对四类问题的处理效果。
- * 运行依赖本机 Redis（与 demo 应用一致，<b>非 Docker</b>）。布隆/降级需在 application.yml 开启
- * （本 demo 已设 {@code penetration.bloom-enabled=true} 与 {@code redis.degrade-enabled=true}）。
+ * 运行依赖本机Redis（与demo应用一致，<b>非Docker</b>）。布隆/降级需在application.yml开启
+ * （本demo已设 {@code penetration.bloom-enabled=true} 与 {@code redis.degrade-enabled=true}）。
  *
  */
 @RestController
@@ -50,7 +50,7 @@ public class ScenarioDemoController {
     @Autowired
     private CacheManager cacheManager;
 
-    /** 布隆过滤器 Bean：仅当 penetration.bloom-enabled=true 时存在。 */
+    /** 布隆过滤器Bean：仅当penetration.bloom-enabled=true时存在。 */
     @Autowired(required = false)
     private CacheBloomFilter bloomFilter;
 
@@ -58,16 +58,16 @@ public class ScenarioDemoController {
     @GetMapping
     public Map<String, Object> guide() {
         Map<String, Object> g = new LinkedHashMap<>();
-        g.put("穿透(NullValue)", "GET /demo/penetration/{id}?times=5  —— 查不存在的 id 多次，只回源 1 次");
-        g.put("雪崩(TTL抖动)", "GET /demo/avalanche?count=20  —— 同基础 TTL 的多 key，实际 TTL 被打散");
-        g.put("布隆-预热", "POST /demo/bloom/warmup?keys=1,2,3  —— 预热合法 key");
-        g.put("布隆-查询", "GET /demo/bloom/{id}  —— 未预热的 id 被拦在回源前(dbCalls=0)");
-        g.put("降级-状态", "GET /demo/degrade/status  —— 查看各缓存 L2 熔断状态");
-        g.put("降级-查询", "GET /demo/degrade/{id}  —— 停掉 Redis 后反复调用，熔断 OPEN 后仍由 L1/回源提供数据");
+        g.put("穿透(NullValue)", "GET /demo/penetration/{id}?times=5  —— 查不存在的id多次，只回源1次");
+        g.put("雪崩(TTL抖动)", "GET /demo/avalanche?count=20  —— 同基础TTL的多key，实际TTL被打散");
+        g.put("布隆-预热", "POST /demo/bloom/warmup?keys=1,2,3  —— 预热合法key");
+        g.put("布隆-查询", "GET /demo/bloom/{id}  —— 未预热的id被拦在回源前(dbCalls=0)");
+        g.put("降级-状态", "GET /demo/degrade/status  —— 查看各缓存L2熔断状态");
+        g.put("降级-查询", "GET /demo/degrade/{id}  —— 停掉Redis后反复调用，熔断OPEN后仍由L1/回源提供数据");
         return g;
     }
 
-    // ---------- 穿透：NullValue 防穿透 ----------
+    // ---------- 穿透：NullValue防穿透 ----------
 
     @GetMapping("/penetration/{id}")
     public Map<String, Object> penetration(@PathVariable Long id,
@@ -78,8 +78,8 @@ public class ScenarioDemoController {
         AtomicInteger dbCalls = new AtomicInteger();
         Callable<Object> loader = () -> {
             dbCalls.incrementAndGet();
-            log.info("[penetration demo] 回源 DB，id={}（模拟查无结果）", id);
-            return null; // 该 id 不存在
+            log.info("[penetration demo] 回源DB，id={}（模拟查无结果）", id);
+            return null; // 该id不存在
         };
 
         Object last = null;
@@ -88,17 +88,17 @@ public class ScenarioDemoController {
         }
 
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("scenario", "穿透 / NullValue 防穿透");
+        r.put("scenario", "穿透 / NullValue防穿透");
         r.put("id", id);
         r.put("queryTimes", times);
         r.put("dbCalls", dbCalls.get());
         r.put("result", last);
-        r.put("explanation", "查不存在的 id 共 " + times + " 次，但只回源 DB " + dbCalls.get()
-                + " 次——首次的空结果被缓存为 NullValue，后续直接命中。若无该机制，dbCalls 会等于 " + times + "。");
+        r.put("explanation", "查不存在的id共 " + times + " 次，但只回源DB " + dbCalls.get()
+                + " 次——首次的空结果被缓存为NullValue，后续直接命中。若无该机制，dbCalls会等于 " + times + "。");
         return r;
     }
 
-    // ---------- 雪崩：TTL 随机抖动 ----------
+    // ---------- 雪崩：TTL随机抖动 ----------
 
     @GetMapping("/avalanche")
     public Map<String, Object> avalanche(@RequestParam(defaultValue = "20") int count) {
@@ -122,22 +122,22 @@ public class ScenarioDemoController {
         }
 
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("scenario", "雪崩 / TTL 抖动打散");
+        r.put("scenario", "雪崩 / TTL抖动打散");
         r.put("keyCount", n);
         r.put("distinctTtlCount", distinct.size());
         r.put("sampleTtlMs", sample);
-        r.put("explanation", n + " 个 key 基础 TTL 相同，但抖动后实际 TTL 有 " + distinct.size()
+        r.put("explanation", n + " 个key基础TTL相同，但抖动后实际TTL有 " + distinct.size()
                 + " 种不同取值，被打散——避免同一时刻集体过期引发回源洪峰。");
         return r;
     }
 
-    // ---------- 布隆：回源前拦截"一定不存在"的 key ----------
+    // ---------- 布隆：回源前拦截"一定不存在"的key ----------
 
     @PostMapping("/bloom/warmup")
     public Map<String, Object> bloomWarmup(@RequestParam List<Long> keys) {
         Map<String, Object> r = new LinkedHashMap<>();
         if (bloomFilter == null) {
-            r.put("error", "布隆未启用：请设置 composite-cache.config.penetration.bloom-enabled=true");
+            r.put("error", "布隆未启用：请设置composite-cache.config.penetration.bloom-enabled=true");
             return r;
         }
         String cacheName = "demo_bloom";
@@ -148,8 +148,8 @@ public class ScenarioDemoController {
         r.put("scenario", "布隆 / 预热");
         r.put("cacheName", cacheName);
         r.put("warmedKeys", keys);
-        r.put("explanation", "已对 cacheName=" + cacheName + " 预热 " + keys.size()
-                + " 个合法 key；之后查未预热的 key 会被布隆判为'一定不存在'并拦在回源前。");
+        r.put("explanation", "已对cacheName=" + cacheName + " 预热 " + keys.size()
+                + " 个合法key；之后查未预热的key会被布隆判为'一定不存在'并拦在回源前。");
         return r;
     }
 
@@ -157,7 +157,7 @@ public class ScenarioDemoController {
     public Map<String, Object> bloom(@PathVariable Long id) {
         Map<String, Object> r = new LinkedHashMap<>();
         if (bloomFilter == null) {
-            r.put("error", "布隆未启用：请设置 composite-cache.config.penetration.bloom-enabled=true");
+            r.put("error", "布隆未启用：请设置composite-cache.config.penetration.bloom-enabled=true");
             return r;
         }
         String cacheName = "demo_bloom";
@@ -166,7 +166,7 @@ public class ScenarioDemoController {
         AtomicInteger dbCalls = new AtomicInteger();
         Callable<Object> loader = () -> {
             dbCalls.incrementAndGet();
-            log.info("[bloom demo] 回源 DB，id={}", id);
+            log.info("[bloom demo] 回源DB，id={}", id);
             return "loaded_" + id;
         };
         Object v = cacheTemplate.getOrLoad(cacheName, id, loader);
@@ -178,12 +178,12 @@ public class ScenarioDemoController {
         r.put("dbCalls", dbCalls.get());
         r.put("result", v);
         r.put("explanation", mightContain
-                ? "布隆判定'可能存在' → 正常回源(dbCalls=1)。需先 POST /demo/bloom/warmup?keys=" + id + " 预热。"
-                : "布隆判定'一定不存在' → 拦截，不回源(dbCalls=0)、直接返回 null。");
+                ? "布隆判定'可能存在' → 正常回源(dbCalls=1)。需先POST /demo/bloom/warmup?keys=" + id + " 预热。"
+                : "布隆判定'一定不存在' → 拦截，不回源(dbCalls=0)、直接返回null。");
         return r;
     }
 
-    // ---------- 降级：L2 运行期熔断 ----------
+    // ---------- 降级：L2运行期熔断 ----------
 
     @GetMapping("/degrade/status")
     public Map<String, Object> degradeStatus() {
@@ -192,10 +192,10 @@ public class ScenarioDemoController {
         for (String name : cacheManager.getCacheNames()) {
             states.put(name, l2State(name));
         }
-        r.put("scenario", "降级 / L2 熔断状态");
+        r.put("scenario", "降级 / L2熔断状态");
         r.put("l2BreakerStates", states);
-        r.put("note", "需 redis.degrade-enabled=true（本 demo 已开启）。停掉本机 Redis 后多次访问 /demo/degrade/{id}，"
-                + "连续失败达阈值即 OPEN：读降级为仅 L1+回源、写跳过；Redis 恢复后半开试探自动闭合。");
+        r.put("note", "需redis.degrade-enabled=true（本demo已开启）。停掉本机Redis后多次访问/demo/degrade/{id}，"
+                + "连续失败达阈值即OPEN：读降级为仅L1+回源、写跳过；Redis恢复后半开试探自动闭合。");
         return r;
     }
 
@@ -210,17 +210,17 @@ public class ScenarioDemoController {
         Object v = cacheTemplate.getOrLoad(cacheName, id, loader);
 
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("scenario", "降级 / L2 熔断");
+        r.put("scenario", "降级 / L2熔断");
         r.put("id", id);
         r.put("result", v);
         r.put("dbCalls", dbCalls.get());
         r.put("l2State", l2State(cacheName));
-        r.put("explanation", "停掉 Redis 后反复调用本接口：前几次触发 L2 异常并累计熔断，达到阈值后 OPEN，"
-                + "之后读直接降级（不再卡 Redis 超时），数据仍由 L1/回源提供。");
+        r.put("explanation", "停掉Redis后反复调用本接口：前几次触发L2异常并累计熔断，达到阈值后OPEN，"
+                + "之后读直接降级（不再卡Redis超时），数据仍由L1/回源提供。");
         return r;
     }
 
-    /** 读取指定缓存的 L2 熔断状态（非组合缓存/未开启降级时返回 N/A）。 */
+    /** 读取指定缓存的L2熔断状态（非组合缓存/未开启降级时返回N/A）。 */
     private String l2State(String cacheName) {
         Cache cache = cacheManager.getCache(cacheName);
         if (cache instanceof CompositeCache) {

@@ -30,7 +30,7 @@ public class ConsistencyTestController {
     @Autowired
     private CacheDeleteCompensation deleteCompensation;
 
-    /** 并发测试请求数上限（防止用户可控的 threadCount 造成线程/资源耗尽）。 */
+    /** 并发测试请求数上限（防止用户可控的threadCount造成线程/资源耗尽）。 */
     private static final int MAX_CONCURRENT_REQUESTS = 500;
 
     /** 并发测试线程池的最大线程数。 */
@@ -144,7 +144,7 @@ public class ConsistencyTestController {
      * 并发测试（演示击穿保护）。
      *
      * <p>用<b>有界线程池</b>执行，并对用户可控的 {@code threadCount} 设上限（{@value #MAX_CONCURRENT_REQUESTS}），
-     * 避免裸 {@code new Thread[N]} 在 N 很大时造成线程/资源耗尽（DoS）。
+     * 避免裸 {@code new Thread[N]} 在N很大时造成线程/资源耗尽（DoS）。
      */
     @GetMapping("/concurrent-test/{productId}")
     public Map<String, Object> concurrentTest(@PathVariable Long productId,

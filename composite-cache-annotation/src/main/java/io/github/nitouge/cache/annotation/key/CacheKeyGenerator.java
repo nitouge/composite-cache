@@ -3,9 +3,9 @@ package io.github.nitouge.cache.annotation.key;
 import java.lang.reflect.Method;
 
 /**
- * 缓存 Key 生成器接口
+ * 缓存Key生成器接口
  *
- * <p>用于生成缓存 Key，支持多种生成策略。
+ * <p>用于生成缓存Key，支持多种生成策略。
  *
  * <h3>默认策略</h3>
  * <ul>
@@ -16,7 +16,7 @@ import java.lang.reflect.Method;
  *
  * <h3>使用示例</h3>
  * <pre>{@code
- * // 自定义 Key 生成器
+ * // 自定义Key生成器
  * public class MyKeyGenerator implements CacheKeyGenerator {
  *     @Override
  *     public Object generate(Object target, Method method, Object... params) {
@@ -31,12 +31,12 @@ import java.lang.reflect.Method;
 public interface CacheKeyGenerator {
 
     /**
-     * 生成缓存 Key
+     * 生成缓存Key
      *
      * @param target 目标对象
      * @param method 方法对象
      * @param params 方法参数
-     * @return 缓存 Key
+     * @return 缓存Key
      */
     default Object generate(Object target, Method method, Object... params) {
         if (params == null || params.length == 0) {
@@ -51,14 +51,14 @@ public interface CacheKeyGenerator {
             }
         }
 
-        // 多个参数或数组，返回 DefaultKey
+        // 多个参数或数组，返回DefaultKey
         return new DefaultKey(params);
     }
 
     /**
-     * 简化版生成方法（用于 SpEL 表达式解析后的 Key）
+     * 简化版生成方法（用于SpEL表达式解析后的Key）
      *
-     * @param keyValue SpEL 表达式解析后的值
+     * @param keyValue SpEL表达式解析后的值
      * @return 缓存 Key
      */
     default Object generate(Object keyValue) {

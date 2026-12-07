@@ -1,0 +1,50 @@
+server:
+  port: 8000
+  tomcat:
+    threads:
+      max: 400
+      min-spare: 50
+    accept-count: 400
+    max-connections: 10000
+    # Spring Boot默认100：压测中每100个请求就强制断连重建，客户端开销会伪装成"服务端慢"。
+    max-keep-alive-requests: 1000000
+
+management:
+  metrics:
+    distribution:
+      # 服务端视角的延迟分位（不包含压测客户端排队/解析开销）
+      percentiles:
+        "[http.server.requests]": 0.5,0.95,0.99
+        "[cache.latency]": 0.5,0.95,0.99
+
+spring:
+  datasource:
+    druid:
+      initial-size: 50
+      min-idle: 50
+      max-active: 200
+      max-wait: 5000
+
+# 压测时关闭SQL日志（演示配置默认StdOutImpl，会严重拖慢）
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+logging:
+  level:
+    root: WARN
+    io.github.nitouge.cache: INFO
+    # 压测时必须关掉逐次访问日志：每次缓存访问一行DEBUG，同步日志会把
+    # 微秒级缓存访问放大到毫秒级，并产生上百MB日志文件，严重污染压测结果。
+    io.github.nitouge.cache.access: WARN
+    io.github.nitouge.cache.test.mapper: WARN
+
+composite-cache:
+  config:
+    # 吞吐基线：先关闭降级/布隆，单独场景再开
+    redis:
+      degrade-enabled: false
+      load-strategy: NONE
+      support-batch: true
+    penetration:
+      bloom-enabled: false

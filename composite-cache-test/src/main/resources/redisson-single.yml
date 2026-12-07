@@ -5,7 +5,7 @@ singleServerConfig:
   # Redis服务器地址
   address: "redis://localhost:6379"
   # 密码（如果没有密码，注释掉这行或设置为null）
-  password: admin@123456
+  password:
   # 数据库编号
   database: 2
   # 连接池大小
@@ -31,5 +31,5 @@ singleServerConfig:
 threads: 16
 nettyThreads: 32
 
-# 编解码器（使用 Kryo 或 FST，支持 Java 8 时间类型）
+# 编解码器（使用Kryo或FST，支持Java 8时间类型）
 codec: !<org.redisson.codec.JsonJacksonCodec> {}

@@ -2,11 +2,14 @@ package io.github.nitouge.cache.core.impl;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import io.github.nitouge.cache.core.config.CacheConfig;
 import io.github.nitouge.cache.core.impl.base.AbstractL1Cache;
 import io.github.nitouge.cache.core.impl.level1.CaffeineCache;
+import io.github.nitouge.cache.core.spi.CacheLoader;
 import io.github.nitouge.cache.core.wrapper.NullValueWrapper;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.lang.reflect.Field;
 import java.util.Map;
@@ -15,9 +18,9 @@ import java.util.concurrent.ScheduledFuture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link CaffeineCache} 的单元测试（C2-5 / C2-3 / C14-1）。
+ * {@link CaffeineCache} 的单元测试。
  *
- * <p>补齐默认 L1 实现的关键路径覆盖：manual 模式 CRUD、NullValue 防穿透簿记、
+ * <p>补齐默认L1实现的关键路径覆盖：manual模式CRUD、NullValue防穿透簿记、
  * {@code values()} 解包语义，以及 {@code close()} 对周期任务的取消（动态缓存下防止任务与对象泄漏）。
  */
 public class CaffeineCacheTest {
@@ -63,7 +66,7 @@ public class CaffeineCacheTest {
 
         cache.put("nullKey", null);
 
-        // 物理上是 NullValueWrapper（防穿透），逻辑读出来是 null，且 isExists 为 true
+        // 物理上是NullValueWrapper（防穿透），逻辑读出来是null，且isExists为true
         assertThat(cache.get("nullKey")).isNull();
         assertThat(cache.isExists("nullKey")).isTrue();
     }
@@ -125,15 +128,13 @@ public class CaffeineCacheTest {
         cache.close();
     }
 
-    // ===== C2-5：loading 模式 / 主动刷新 / 过期 sweep 的覆盖 =====
+    // ===== loading模式 / 主动刷新 / 过期sweep的覆盖 =====
 
     @SuppressWarnings("unchecked")
     private CaffeineCache newLoadingCache(CaffeineCacheTest.LoadingSource source) {
         CacheConfig cacheConfig = new CacheConfig();
-        com.github.benmanes.caffeine.cache.LoadingCache<Object, Object> nativeCache =
-                Caffeine.newBuilder().maximumSize(100).build(source::load);
-        io.github.nitouge.cache.core.spi.CacheLoader<Object, Object> loader =
-                org.mockito.Mockito.mock(io.github.nitouge.cache.core.spi.CacheLoader.class);
+        LoadingCache<Object, Object> nativeCache = Caffeine.newBuilder().maximumSize(100).build(source::load);
+        CacheLoader<Object, Object> loader = Mockito.mock(CacheLoader.class);
         return new CaffeineCache("testLoading", cacheConfig, loader, null, nativeCache);
     }
 
@@ -169,10 +170,10 @@ public class CaffeineCacheTest {
         // 默认预算（10s）下正常完成
         cache.refreshAllExpiredCache();
 
-        // 极端小预算：只处理部分 key 即提前结束，且不抛异常（C2-4 的时间预算分支）
+        // 极端小预算：只处理部分key即提前结束，且不抛异常
         CacheConfig tightConfig = new CacheConfig();
         tightConfig.getCaffeine().setRefreshSweepTimeoutMillis(1L);
-        com.github.benmanes.caffeine.cache.LoadingCache<Object, Object> nativeCache =
+        LoadingCache<Object, Object> nativeCache =
                 Caffeine.newBuilder().maximumSize(100).build(key -> {
                     try {
                         Thread.sleep(5L);
@@ -182,8 +183,7 @@ public class CaffeineCacheTest {
                     return "loaded:" + key;
                 });
         @SuppressWarnings("unchecked")
-        io.github.nitouge.cache.core.spi.CacheLoader<Object, Object> loader =
-                org.mockito.Mockito.mock(io.github.nitouge.cache.core.spi.CacheLoader.class);
+        CacheLoader<Object, Object> loader = Mockito.mock(CacheLoader.class);
         CaffeineCache tight = new CaffeineCache("tight", tightConfig, loader, null, nativeCache);
         for (int i = 0; i < 5; i++) {
             tight.get("k" + i);

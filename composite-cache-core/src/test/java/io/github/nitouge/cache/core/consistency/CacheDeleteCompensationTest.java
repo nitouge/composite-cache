@@ -16,7 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link CacheDeleteCompensation} 回归测试（C9-1 / C9-2 / C9-3）。
+ * {@link CacheDeleteCompensation} 回归测试。
  *
  */
 public class CacheDeleteCompensationTest {
@@ -30,8 +30,9 @@ public class CacheDeleteCompensationTest {
     public void recordDeleteFailure_nullKey_shouldNotThrowNorTouchQueue() {
         RedissonClient client = mock(RedissonClient.class);
         try (CacheDeleteCompensation compensation = newCompensation(client)) {
-            // C9-2：key 为 null 时此前 key.toString() 会 NPE；现应安全返回、不触碰队列
-            assertThatCode(() -> compensation.recordDeleteFailure("user", null)).doesNotThrowAnyException();
+            // key为null时此前key.toString()会NPE；现应安全返回、不触碰队列
+            assertThatCode(() -> compensation.recordDeleteFailure("user", null))
+                    .doesNotThrowAnyException();
             verify(client, never()).getQueue(anyString());
         }
     }
@@ -40,8 +41,9 @@ public class CacheDeleteCompensationTest {
     public void deleteCacheWithRecord_whenCacheManagerNotWired_shouldNotThrow() {
         RedissonClient client = mock(RedissonClient.class);
         try (CacheDeleteCompensation compensation = newCompensation(client)) {
-            // C9-3：未注入 CacheManager 时此前会 NPE；现应安全返回
-            assertThatCode(() -> compensation.deleteCacheWithRecord("user", "k1")).doesNotThrowAnyException();
+            // 未注入CacheManager时此前会NPE；现应安全返回
+            assertThatCode(() -> compensation.deleteCacheWithRecord("user", "k1"))
+                    .doesNotThrowAnyException();
         }
     }
 
@@ -70,8 +72,8 @@ public class CacheDeleteCompensationTest {
             compensation.compensateFailedDeletes();
         }
 
-        // C9-1：补偿必须"感知"L2 删除失败（直接删 L2，绕过 CompositeCache 吞异常重记），
-        // 从而 retryCount 递增并重新入队；旧实现会假成功并永久丢失该记录。
+        // 补偿必须"感知"L2删除失败（直接删L2，绕过CompositeCache吞异常重记），
+        // 从而retryCount递增并重新入队；旧实现会假成功并永久丢失该记录。
         verify(composite).evictL2Only("k1");
         verify(queue).add(argThat(requeued -> requeued != null
                 && "k1".equals(requeued.getKey())

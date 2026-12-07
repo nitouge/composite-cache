@@ -263,7 +263,7 @@ spring:
 | Redis 抖动 | 运行期熔断降级 | `redis.degrade-enabled=true`（opt-in） |
 | 多实例 L1 同步 | 失效广播 | `cache-sync-policy.msg-type=REDIS / KAFKA` |
 
-> 增强一致性、运行期降级、布隆过滤器等均为 **opt-in（默认关闭）**，开启后才接入读写路径，不影响默认行为。各项含义与默认值详见 [`application-example.yml`](../temp/application-example.yml)。
+> 增强一致性、运行期降级、布隆过滤器等均为 **opt-in（默认关闭）**，开启后才接入读写路径，不影响默认行为。各项含义与默认值详见 [`application-example.yml`](application-example.yml)。
 
 ---
 
@@ -696,9 +696,8 @@ public class CustomCacheConfiguration {
 ## 📚 相关文档
 
 - [README](../README.md) — 项目总览与接入
-- [STARTER_GUIDE](../temp/STARTER_GUIDE.md) — Starter 详细使用指南
-- [QUICK_START](../QUICK_START.md) — 5 分钟上手
-- [KEY_GENERATOR_GUIDE](../temp/KEY_GENERATOR_GUIDE.md) — Key 生成器指南
+- [QUICK_START](../QUICK_START.md) — 快速开始与 Starter 指南（5 分钟上手）
+- [缓存设计参考](design/缓存设计参考.md) — Key 生成器、L2 数据结构与后续优化
 
 ---
 

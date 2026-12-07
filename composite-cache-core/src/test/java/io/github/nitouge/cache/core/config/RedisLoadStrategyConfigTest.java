@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 测试 {@link CacheConfig.RedisConfig} 中有效 L2 加载策略的向后兼容推导逻辑。
+ * 测试 {@link CacheConfig.RedisConfig} 中有效L2加载策略的向后兼容推导逻辑。
  *
  */
 public class RedisLoadStrategyConfigTest {
@@ -14,7 +14,7 @@ public class RedisLoadStrategyConfigTest {
     @Test
     public void default_noStrategyAndLockFalse_isNone() {
         CacheConfig.RedisConfig redis = new CacheConfig.RedisConfig();
-        // 默认 lock=false, loadStrategy=null
+        // 默认lock=false, loadStrategy=null
         assertThat(redis.getEffectiveLoadStrategy()).isEqualTo(RedisLoadStrategyEnum.NONE);
     }
 
@@ -30,7 +30,7 @@ public class RedisLoadStrategyConfigTest {
         CacheConfig.RedisConfig redis = new CacheConfig.RedisConfig();
         redis.setLock(true);
         redis.setLoadStrategy(RedisLoadStrategyEnum.LOGICAL_EXPIRE);
-        // 显式配置优先于 lock 布尔
+        // 显式配置优先于lock布尔
         assertThat(redis.getEffectiveLoadStrategy()).isEqualTo(RedisLoadStrategyEnum.LOGICAL_EXPIRE);
     }
 

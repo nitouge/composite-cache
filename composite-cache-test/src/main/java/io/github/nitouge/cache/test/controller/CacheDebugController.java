@@ -33,7 +33,7 @@ public class CacheDebugController {
     private RedissonClient redissonClient;
 
     /**
-     * 测试：手动写入 Redis 验证 LOGICAL_EXPIRE 策略
+     * 测试：手动写入Redis验证LOGICAL_EXPIRE策略
      */
     @PostMapping("/debug/put")
     public Map<String, Object> debugPut(@RequestParam String cacheName,
@@ -53,7 +53,7 @@ public class CacheDebugController {
             log.info("cacheName={}, key={}, value={}", cacheName, key, value);
             log.info("cache type={}", cache.getClass().getName());
 
-            // 2. 执行 put 操作
+            // 2. 执行put操作
             cache.put(key, value);
             log.info("cache.put() executed");
 
@@ -62,7 +62,7 @@ public class CacheDebugController {
             log.info("cached value from cache.get()={}", cached);
             result.put("cachedValue", cached);
 
-            // 4. 直接从 Redis 读取验证
+            // 4. 直接从Redis读取验证
             if (cache instanceof CompositeCache) {
                 CompositeCache cc = (CompositeCache) cache;
                 L2Cache l2 = cc.getL2Cache();
@@ -109,7 +109,7 @@ public class CacheDebugController {
     }
 
     /**
-     * 测试：检查 Redis 中的所有 key
+     * 测试：检查Redis中的所有key
      */
     @GetMapping("/debug/keys")
     public Map<String, Object> debugKeys(@RequestParam(required = false) String pattern) {
@@ -183,7 +183,7 @@ public class CacheDebugController {
                 if (l2 instanceof RedissonRBucketCache) {
                     RedissonRBucketCache redisCache = (RedissonRBucketCache) l2;
 
-                    // 使用反射获取配置（因为字段是 private）
+                    // 使用反射获取配置（因为字段是private）
                     try {
                         Field redisConfigField = RedissonRBucketCache.class.getDeclaredField("redisConfig");
                         redisConfigField.setAccessible(true);
@@ -296,14 +296,14 @@ public class CacheDebugController {
     }
 
     /**
-     * 测试：检查 Redis 连接和写入能力
+     * 测试：检查Redis连接和写入能力
      */
     @GetMapping("/debug/redis-write-test")
     public Map<String, Object> debugRedisWriteTest() {
         Map<String, Object> result = new HashMap<>();
 
         try {
-            // 测试直接写入 Redis
+            // 测试直接写入Redis
             String testKey = "test:write:" + System.currentTimeMillis();
             String testValue = "test-value";
 

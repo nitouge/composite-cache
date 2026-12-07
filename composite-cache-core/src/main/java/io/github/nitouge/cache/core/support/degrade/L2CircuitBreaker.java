@@ -9,17 +9,17 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * L2（Redis）运行期降级熔断器。
  *
- * <p>用于在 Redis 抖动/不可用时保护应用：连续失败达阈值后<b>短路</b>，让调用方快速降级（仅 L1 + 回源 DB），
- * 而不是每个请求都卡在 Redis 超时上；Redis 恢复后自动闭合。
+ * <p>用于在Redis抖动/不可用时保护应用：连续失败达阈值后<b>短路</b>，让调用方快速降级（仅L1 + 回源DB），
+ * 而不是每个请求都卡在Redis超时上；Redis恢复后自动闭合。
  *
  * <h3>状态机</h3>
  * <pre>
- * CLOSED  正常放行；连续失败计数达 failureThreshold → OPEN
- * OPEN    短路（不打 Redis），直接降级；经过 openMillis → 进入 HALF_OPEN
+ * CLOSED  正常放行；连续失败计数达failureThreshold → OPEN
+ * OPEN    短路（不打Redis），直接降级；经过openMillis → 进入HALF_OPEN
  * HALF_OPEN 只放行<b>一个</b>试探请求：成功 → CLOSED（恢复），失败 → OPEN（重新计时）
  * </pre>
  *
- * <p>线程安全。{@code enabled=false} 时为透明直通（{@link #allowRequest()} 恒为 true，回调为空操作），
+ * <p>线程安全。{@code enabled=false} 时为透明直通（{@link #allowRequest()} 恒为true，回调为空操作），
  * 保证未开启降级时零行为变化。
  *
  */
@@ -43,7 +43,7 @@ public class L2CircuitBreaker {
     private final AtomicLong openedAt = new AtomicLong(0L);
 
     /**
-     * HALF_OPEN（或 OPEN 窗口刚到）下只允许一个试探请求在途，避免恢复探测时的并发冲击。
+     * HALF_OPEN（或OPEN窗口刚到）下只允许一个试探请求在途，避免恢复探测时的并发冲击。
      */
     private final AtomicBoolean trialInFlight = new AtomicBoolean(false);
 
@@ -62,10 +62,10 @@ public class L2CircuitBreaker {
     }
 
     /**
-     * 是否放行本次 Redis 调用。
+     * 是否放行本次Redis调用。
      *
-     * <p>返回 false 表示熔断短路，调用方应直接走降级路径（不要触碰 Redis）。
-     * 返回 true 表示放行；若此次是 HALF_OPEN 试探，调用方<b>必须</b>随后调用 {@link #onSuccess()} 或
+     * <p>返回false表示熔断短路，调用方应直接走降级路径（不要触碰Redis）。
+     * 返回true表示放行；若此次是HALF_OPEN试探，调用方<b>必须</b>随后调用 {@link #onSuccess()} 或
      * {@link #onFailure()}，否则试探令牌不会释放，熔断器将无法恢复。
      */
     public boolean allowRequest() {
@@ -89,7 +89,7 @@ public class L2CircuitBreaker {
     }
 
     /**
-     * Redis 调用成功（或返回正常结果 / 抛出非连接类异常——说明连接健康）时回调。
+     * Redis调用成功（或返回正常结果 / 抛出非连接类异常——说明连接健康）时回调。
      */
     public void onSuccess() {
         if (!enabled) {
@@ -104,7 +104,7 @@ public class L2CircuitBreaker {
     }
 
     /**
-     * Redis 连接类调用失败（超时/连接异常）时回调。
+     * Redis连接类调用失败（超时/连接异常）时回调。
      */
     public void onFailure() {
         if (!enabled) {

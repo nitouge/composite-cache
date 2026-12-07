@@ -14,18 +14,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 基于 Redis PubSub 的缓存同步策略
+ * 基于Redis PubSub的缓存同步策略
  *
  * <h3>核心功能</h3>
  * <ul>
- *   <li>基于 Redis 发布订阅机制实现分布式缓存同步</li>
- *   <li>基于 Redisson 实现（RTopic 发布/订阅）</li>
+ *   <li>基于Redis发布订阅机制实现分布式缓存同步</li>
+ *   <li>基于Redisson实现（RTopic发布/订阅）</li>
  *   <li>支持同步/异步消息发布</li>
  *   <li>使用分布式锁防止消息重复发送</li>
  * </ul>
  *
- * <h3>Redis 缓冲区配置</h3>
- * <p>使用该策略时需注意 Redis 缓冲区配置，避免缓冲区溢出导致连接断开：
+ * <h3>Redis缓冲区配置</h3>
+ * <p>使用该策略时需注意Redis缓冲区配置，避免缓冲区溢出导致连接断开：
  * <pre>
  * # 消息订阅频道的客户端缓冲区配置
  * client-output-buffer-limit pubsub 32mb 8mb 60
@@ -38,9 +38,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <h3>优化建议</h3>
  * <ul>
- *   <li>避免使用 bigkey（本框架消息体仅包含 key，不包含 value）</li>
+ *   <li>避免使用bigkey（本框架消息体仅包含key，不包含value）</li>
  *   <li>合理设置缓冲区上限和持续写入时间</li>
- *   <li>监控 Redis 连接状态和缓冲区使用情况</li>
+ *   <li>监控Redis连接状态和缓冲区使用情况</li>
  * </ul>
  *
  */
@@ -103,9 +103,9 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
     /**
      * 实际发布逻辑：用分布式锁去重
      *
-     * <p>以 {@code cacheName:key:syncType} 为锁名，{@code tryLock(0, lockTimeout)} 即不等待、租约 lockTimeout 毫秒
+     * <p>以 {@code cacheName:key:syncType} 为锁名，{@code tryLock(0, lockTimeout)} 即不等待、租约lockTimeout毫秒
      * （取自 {@code caffeine.publishMsgPeriodMilliSeconds}）；抢不到锁说明短时间内同一失效消息已被其它线程发布，本次直接跳过，
-     * 避免对同一 key 的高频更新风暴式广播。任何异常仅记日志、不向上抛，保证同步失败不影响业务
+     * 避免对同一key的高频更新风暴式广播。任何异常仅记日志、不向上抛，保证同步失败不影响业务
      */
     private void doPublish(CacheSyncMessage message) {
         try {
@@ -131,8 +131,15 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
                 Thread.currentThread().interrupt();
                 log.error("Interrupted while publishing message, lockName={}", lockName, e);
             } finally {
+                // 租约lockTimeout可能在Redis抖动/发布耗时过长时先于unlock到期，
+                // isHeldByCurrentThread() 只是本地判断，此时真正unlock会抛
+                // IllegalMonitorStateException；锁已自动释放，无需也不能再解锁。
                 if (locked && lock.isHeldByCurrentThread()) {
-                    lock.unlock();
+                    try {
+                        lock.unlock();
+                    } catch (IllegalMonitorStateException e) {
+                        log.debug("Cache sync lock lease already expired, skip unlock, lockName={}", lockName);
+                    }
                 }
             }
         } catch (Exception e) {

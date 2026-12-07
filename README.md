@@ -1,4 +1,4 @@
-﻿# Composite Cache - 多级缓存组件
+# Composite Cache - 多级缓存组件
 
 [![License](https://img.shields.io/badge/license-Apache%202-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-8+-green.svg)](https://www.oracle.com/java/)
@@ -44,6 +44,11 @@ Composite Cache 是一个高性能、易扩展的多级缓存框架，支持一�
 
 - [用户指南](docs/USER_GUIDE.md) — 快速上手、注解说明、编程式 API、批量操作
 - [配置指南](docs/CONFIGURATION_GUIDE.md) — 完整配置项说明、缓存难题对应配置
+- [快速开始与 Starter 指南](QUICK_START.md) — 5 分钟接入、自动装配、配置与 Actuator 端点
+- [架构总览](docs/architecture/01-架构总览.md) — 分层结构与模块划分
+- [一致性专题](docs/consistency/01-延迟双删.md) — 延迟双删、双写、逻辑过期、Canal
+- [设计参考](docs/design/缓存设计参考.md) — Key 生成、L2 数据结构与后续优化
+- [性能与压测](docs/performance/03-端到端压测.md) — JMH、延迟分位、端到端数据
 
 ## 🏗️ 架构设计
 
@@ -166,15 +171,20 @@ composite-cache/
 ├── composite-cache-annotation          # 注解定义 + AOP 切面
 ├── composite-cache-core                # 核心缓存实现
 ├── composite-cache-spring-boot-starter # Spring Boot 自动配置
-└── composite-cache-test                # 测试示例项目
+├── composite-cache-test                # 测试示例项目（不发布）
+└── composite-cache-benchmark           # JMH 基准（不发布）
 ```
 
 | 模块 | 职责 |
 | --- | --- |
-| **composite-cache-annotation** | 注解定义：`@CacheAble` / `@CachePut` / `@CacheEvict` / `@BatchCacheAble`；AOP 切面：`LayeringAspect` 拦截注解并执行缓存逻辑；Key 生成器：SpEL 表达式解析和缓存 Key 生成。 |
+| **composite-cache-annotation** | 注解定义：`@CacheAble` / `@CachePut` / `@CacheEvict` / `@Caches` / `@BatchCacheAble`；AOP 切面：`CompositeAspect`（单条注解）与 `BatchCacheAspect`（批量注解）拦截并执行缓存逻辑；Key 生成器：SpEL 表达式解析和缓存 Key 生成。 |
 | **composite-cache-core** | 缓存接口：`Cache` / `L1Cache` / `L2Cache` / `CompositeCache`；缓存实现：`CaffeineCache` / `GuavaCache` / `RedissonRBucketCache`；缓存管理：`CacheManager` / `CacheProvider` / `CacheTemplate`；高级特性：防穿透（空值缓存 + 布隆过滤器）、防击穿（分布式锁 + 逻辑过期）、防雪崩（TTL 随机抖动）、一致性保证（延迟双删 + 删除补偿）、运行期降级（熔断器）；同步策略：`CacheSyncPolicy` + Redis Pub/Sub / Kafka；监控指标：`CacheMetrics` + Micrometer 集成。 |
-| **composite-cache-spring-boot-starter** | 自动配置：`CompositeCacheAutoConfiguration` 自动装配所有组件；配置属性：`CompositeCacheProperties` 绑定 `composite-cache.*` 配置；开箱即用：引入依赖即可使用，无需任何 `@Enable` 注解。 |
+| **composite-cache-spring-boot-starter** | 自动配置：`CompositeCacheConfiguration` 自动装配所有组件；配置属性：`CompositeCacheProperties` 绑定 `composite-cache.*` 配置；开箱即用：引入依赖即可使用，无需任何 `@Enable` 注解。 |
 | **composite-cache-test** | 完整示例：用户/商品管理 REST API；测试用例：单元测试 + 集成测试；验证场景：注解方式 + 编程式 API + 批量操作 + 缓存同步。 |
+| **composite-cache-benchmark** | JMH 进程内/真实 Redis 基准：吞吐、延迟分位、批量；仅本地/CI 性能验证，不发布到 Maven 仓库。 |
+
+> 发布到 Maven 仓库的只有 `composite-cache-annotation`、`composite-cache-core`、`composite-cache-spring-boot-starter`；
+> `composite-cache-test`（deploy skip）与 `composite-cache-benchmark`（deploy/install skip）不参与发布。
 
 ## 🧪 测试项目
 

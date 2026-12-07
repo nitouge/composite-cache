@@ -91,7 +91,7 @@ public class CacheTemplateBatchTest {
     @Test
     public void batchGetOrLoadCombined_buildsDtoWithoutMutatingMain_andToleratesMissingRelated() {
         CacheTemplate t = mock(CacheTemplate.class, CALLS_REAL_METHODS);
-        // 最底层 batchGetOrLoad(4-arg) 模拟"全未命中"：直接用 loader 加载（不接缓存）
+        // 最底层batchGetOrLoad(4-arg) 模拟"全未命中"：直接用loader加载（不接缓存）
         doAnswer(inv -> {
             Object keys = inv.getArgument(1);
             Function loader = inv.getArgument(3);
@@ -99,14 +99,14 @@ public class CacheTemplateBatchTest {
         }).when(t).batchGetOrLoad(anyString(), anyList(), any(), any());
 
         Map<Long, String> related = new HashMap<>();
-        related.put(1L, "orders-of-1"); // 仅 1L 有关联，2L 缺失
+        related.put(1L, "orders-of-1"); // 仅1L有关联，2L缺失
 
         List<String> result = t.batchGetOrLoadCombined(
                 "user",
                 Arrays.asList(1L, 2L),
-                (Long id) -> id,                            // keyExtractor：主对象即 id
-                ids -> new ArrayList<>(ids),                // 主数据加载器：返回 id 本身作为"主对象"
-                mains -> related,                           // 关联加载器：返回 主key -> 关联（仅返回，不改主对象）
+                (Long id) -> id,                            // keyExtractor：主对象即id
+                ArrayList::new,                // 主数据加载器：返回id本身作为"主对象"
+                mains -> related,                           // 关联加载器：返回主key -> 关联（仅返回，不改主对象）
                 (id, rel) -> "user" + id + ":" + rel);      // assembler：组合出新对象
 
         assertThat(result).containsExactly("user1:orders-of-1", "user2:null");

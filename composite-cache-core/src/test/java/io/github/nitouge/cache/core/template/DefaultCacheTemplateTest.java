@@ -20,8 +20,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 验证 {@link DefaultCacheTemplate} 使用原始业务 key（无 "cacheName:" 前缀）委托给 {@link Cache}，
- * 以便与注解 keyExpr 保持一致。
+ * 验证 {@link DefaultCacheTemplate} 使用原始业务key（无"cacheName:" 前缀）委托给 {@link Cache}，
+ * 以便与注解keyExpr保持一致。
  *
  */
 @ExtendWith(MockitoExtension.class)
@@ -49,7 +49,7 @@ public class DefaultCacheTemplateTest {
         String result = template.getOrLoad("user", 1L, loader);
 
         assertThat(result).isEqualTo("v");
-        // 关键：用原始 key 1L，而不是 "user:1"
+        // 关键：用原始key1L，而不是"user:1"
         verify(cache, times(1)).get(eq(1L), any(Callable.class));
     }
 

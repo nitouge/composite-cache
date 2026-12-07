@@ -15,6 +15,7 @@
         <module>composite-cache-core</module>
         <module>composite-cache-spring-boot-starter</module>
         <module>composite-cache-test</module>
+        <module>composite-cache-benchmark</module>
     </modules>
 
     <properties>
@@ -33,7 +34,7 @@
         <lombok.version>1.18.30</lombok.version>
         <junit.version>4.13.2</junit.version>
 
-        <!-- 默认在打包时跳过测试；CI 或本地可用 -DskipTests=false 显式运行 -->
+        <!-- 默认在打包时跳过测试；CI或本地可用-DskipTests=false显式运行 -->
         <skipTests>true</skipTests>
     </properties>
 

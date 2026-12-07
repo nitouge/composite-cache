@@ -76,7 +76,7 @@ public class CompositeCacheConfiguration {
      *
      * <p>本类没有 {@code Environment} 字段，故仍需以参数注入（不存在"参数遮蔽类字段"的问题）；
      * 最终生效配置的日志统一在此打印，避免 {@code @PostConstruct init()} 早于本方法执行而打印出
-     * 与实际不符的 "default"（S1-8）。
+     * 与实际不符的"default"。
      */
     @Bean
     @ConditionalOnMissingBean(CacheConfig.class)
@@ -98,19 +98,18 @@ public class CompositeCacheConfiguration {
             if (port != null && !port.isEmpty()) {
                 instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + ip + ":" + port;
             } else {
-                // 非 Web / 未配置 server.port 时 port 为 null，若拼成 "ip:null" 则同主机多实例会得到相同 instanceId，
-                // 导致彼此把对方广播的 L1 失效消息误判为"自己发的"而跳过（CacheMessageListener 按 msgSrc 自过滤）
-                // → 跨节点 L1 失效不生效、读到陈旧值。故追加随机后缀保证唯一（仍保留 ip 便于诊断）。
+                // 非Web / 未配置server.port时port为null，若拼成"ip:null"则同主机多实例会得到相同instanceId，
+                // 导致彼此把对方广播的L1失效消息误判为"自己发的"而跳过（CacheMessageListener 按msgSrc自过滤）
+                // → 跨节点L1失效不生效、读到陈旧值。故追加随机后缀保证唯一（仍保留ip便于诊断）。
                 instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + ip + ":" + RandomUtil.getUUID();
             }
             config.setInstanceId(instanceId);
         } catch (Exception e) {
-            // 解析本机 IP 失败时，保留 CacheConfig 构造期生成的唯一默认 instanceId（prefix + UUID），不覆写
+            // 解析本机IP失败时，保留CacheConfig构造期生成的唯一默认instanceId（prefix + UUID），不覆写
             log.warn("Failed to resolve instanceId from host/port, keep default unique instanceId", e);
         }
 
-        // 没有 RedissonClient 则自动降级为 L1：L2 由 Redisson 实现，必须存在 RedissonClient
-        // （此前误把 RedisTemplate 也算作"有 Redis"，会导致只有 RedisTemplate 时不降级、但 L2 又建不出 → NPE）
+        // 没有RedissonClient则自动降级为L1：L2由Redisson实现，必须存在RedissonClient
         if (redissonClient == null) {
             CacheModeEnum originalMode = config.getCacheMode();
             if (CacheModeEnum.L2 == originalMode || CacheModeEnum.L1_L2 == originalMode) {
@@ -121,7 +120,7 @@ public class CompositeCacheConfiguration {
 
         // 验证配置
         CacheConfigValidator.validate(config);
-        // 在此打印"最终生效"配置：init() 属于配置类自身的生命周期，早于本 @Bean 方法执行，读不到真实生效值（S1-8）
+        // 在此打印"最终生效"配置：init()属于配置类自身的生命周期，早于本@Bean方法执行，读不到真实生效值
         log.info("Cache configuration resolved and validated: cacheMode={}, l1={}, l2={}, allowNullValues={}, instanceId={}",
                 config.getCacheMode(),
                 config.getComposite().getL1CacheType(),
@@ -133,15 +132,15 @@ public class CompositeCacheConfiguration {
     }
 
     /**
-     * 定义 CacheManager - 统一创建方式
+     * 定义CacheManager - 统一创建方式
      *
      * <p>说明：
      * <ul>
-     *   <li>存在 RedissonClient → L1 + L2（L2 基于 Redisson 实现）</li>
-     *   <li>无 RedissonClient → 仅 L1</li>
+     *   <li>存在RedissonClient → L1 + L2（L2基于Redisson实现）</li>
+     *   <li>无RedissonClient → 仅 L1</li>
      * </ul>
      *
-     * <p>注意：使用 @Autowired(required = false) 来避免 Bean 初始化顺序问题
+     * <p>注意：使用@Autowired(required = false) 来避免Bean初始化顺序问题
      */
     @Bean
     @ConditionalOnMissingBean(CacheManager.class)
@@ -176,7 +175,7 @@ public class CompositeCacheConfiguration {
             log.info("Delayed double delete enabled, consistency scheduler created");
         }
 
-        // 一致性：删除失败补偿（setter 注入打破与 CacheManager 的循环依赖）
+        // 一致性：删除失败补偿（setter注入打破与CacheManager的循环依赖）
         if (deleteCompensation != null) {
             deleteCompensation.setCacheManager(cacheManager);
             cacheManager.setDeleteCompensation(deleteCompensation);
@@ -257,28 +256,37 @@ public class CompositeCacheConfiguration {
     }
 
     /**
-     * 缓存统计聚合器
+     * 缓存统计聚合器。
+     *
+     * <p>聚合器只做内存聚合与定时上报（默认输出日志），本身不直接依赖Micrometer；
+     * 这里沿用原有启用条件（Micrometer可用 + metrics.enabled），避免改变现有装配语义。
      */
     @Bean(destroyMethod = "shutdown")
     @ConditionalOnClass(MeterRegistry.class)
     @ConditionalOnBean(MeterRegistry.class)
     @ConditionalOnProperty(name = "composite-cache.metrics.enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean(CacheStatisticsAggregator.class)
-    public CacheStatisticsAggregator cacheStatisticsAggregator(MeterRegistry registry) {
+    public CacheStatisticsAggregator cacheStatisticsAggregator() {
         log.info("Enabling cache statistics aggregator");
-        int reportInterval = properties.getMetrics().getReportInterval();
-        return new CacheStatisticsAggregator(registry, reportInterval, new LogStatisticsReporter());
+        int reportInterval = 15;
+        if (properties.getMetrics() != null && properties.getMetrics().getReportInterval() != null) {
+            reportInterval = properties.getMetrics().getReportInterval();
+        }
+        return new CacheStatisticsAggregator(reportInterval, new LogStatisticsReporter());
     }
 
     /**
-     * 统一指标记录器（唯一口径）：组合可用的 CacheMetrics(Micrometer) 与 CacheStatisticsAggregator(内存+上报)，
+     * 统一指标记录器（唯一口径）：组合可用的CacheMetrics(Micrometer) 与CacheStatisticsAggregator(内存+上报)，
      * 注解切面与核心层都注入它，一次记录全部生效，避免重复计数。
      *
-     * <p>标记 {@code @Primary} 以便在存在多个 {@link CacheMetricsRecorder} 实现 Bean 时优先注入本组合实例。
+     * <p>标记 {@code @Primary} 以便在存在多个 {@link CacheMetricsRecorder} 实现Bean 时优先注入本组合实例。
      */
     @Bean
     @Primary
-    @ConditionalOnMissingBean(value = CacheMetricsRecorder.class, ignored = {CacheMetrics.class, CacheStatisticsAggregator.class})
+    @ConditionalOnMissingBean(
+            value = CacheMetricsRecorder.class,
+            ignored = {CacheMetrics.class, CacheStatisticsAggregator.class}
+    )
     public CacheMetricsRecorder cacheMetricsRecorder(ObjectProvider<CacheMetrics> cacheMetricsProvider,
                                                      ObjectProvider<CacheStatisticsAggregator> aggregatorProvider) {
 
@@ -313,8 +321,8 @@ public class CompositeCacheConfiguration {
     /**
      * 缓存管理端点（Actuator，id=composite-cache）。
      *
-     * <p>opt-in：需引入 actuator 且<b>显式暴露</b>，例如 {@code management.endpoints.web.exposure.include=composite-cache}。
-     * 提供缓存清单/命中率查看与清空、逐出 key 等运维操作。统计依赖可选的 {@link CacheStatisticsAggregator}。
+     * <p>opt-in：需引入actuator且<b>显式暴露</b>，例如 {@code management.endpoints.web.exposure.include=composite-cache}。
+     * 提供缓存清单/命中率查看与清空、逐出key等运维操作。统计依赖可选的 {@link CacheStatisticsAggregator}。
      */
     @Bean
     @ConditionalOnClass(Endpoint.class)
@@ -328,7 +336,7 @@ public class CompositeCacheConfiguration {
     }
 
     /**
-     * 编程式缓存门面（推荐且唯一的编程式 API，单键 + 批量；已合并原 BatchCacheOperations）
+     * 编程式缓存门面（推荐且唯一的编程式API，单键 + 批量；已合并原BatchCacheOperations）
      */
     @Bean
     @ConditionalOnMissingBean(CacheTemplate.class)
@@ -340,10 +348,10 @@ public class CompositeCacheConfiguration {
     /**
      * 删除失败补偿器（opt-in：composite-cache.config.consistency.delete-compensation=true）
      *
-     * <p>开启后会被自动接入 {@code CompositeCache.evict()} 的写删路径：L2 删除失败时记录，由后台任务重试。
+     * <p>开启后会被自动接入 {@code CompositeCache.evict()} 的写删路径：L2删除失败时记录，由后台任务重试。
      *
-     * <p>仅当存在 {@link RedissonClient} 时才注册：补偿记录存放在 Redis 队列中，无 Redis 时该 Bean
-     * 只会启动一个空转的调度线程并周期性 warn，属于无效后台任务（S1-6）。
+     * <p>仅当存在 {@link RedissonClient} 时才注册：补偿记录存放在Redis队列中，无Redis时该Bean
+     * 只会启动一个空转的调度线程并周期性warn，属于无效后台任务。
      */
     @Bean(destroyMethod = "close")
     @ConditionalOnMissingBean(CacheDeleteCompensation.class)
@@ -376,8 +384,8 @@ public class CompositeCacheConfiguration {
     /**
      * 布隆过滤器（防穿透，opt-in：composite-cache.config.penetration.bloom-enabled=true）
      *
-     * <p>默认本地 Guava 实现。开启后<b>仍需</b>对每个 cacheName 显式 {@code register/warmUp}
-     * （装入全量合法 key）才会生效；未注册的 cacheName 不受影响。
+     * <p>默认本地Guava实现。开启后<b>仍需</b>对每个cacheName显式 {@code register/warmUp}
+     * （装入全量合法key）才会生效；未注册的cacheName不受影响。
      */
     @Bean
     @ConditionalOnMissingBean(CacheBloomFilter.class)
@@ -392,8 +400,8 @@ public class CompositeCacheConfiguration {
      * 初始化日志。
      *
      * <p>注意：{@code @PostConstruct} 早于本类中 {@code cacheConfig()} 的 {@code @Bean} 方法执行，
-     * 此处读不到"最终生效"的 CacheConfig（例如无 Redisson 时的 L1 降级），故只打印属性快照；
-     * 最终生效配置在 {@code cacheConfig()} 中打印（S1-8）。
+     * 此处读不到"最终生效"的CacheConfig（例如无Redisson时的L1降级），故只打印属性快照；
+     * 最终生效配置在 {@code cacheConfig()} 中打印。
      */
     @PostConstruct
     public void init() {

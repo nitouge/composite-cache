@@ -31,7 +31,7 @@
                 <scope>import</scope>
             </dependency>
 
-            <!-- Testcontainers BOM（统一管理 testcontainers/junit-jupiter 版本；1.19.x 兼容 JDK8 + JUnit5） -->
+            <!-- Testcontainers BOM（统一管理testcontainers/junit-jupiter版本；1.19.x兼容JDK8 + JUnit5） -->
             <dependency>
                 <groupId>org.testcontainers</groupId>
                 <artifactId>testcontainers-bom</artifactId>
@@ -56,7 +56,7 @@
             <version>${composite-cache.version}</version>
         </dependency>
 
-        <!-- Redisson（必须与 composite-cache-core 编译所用版本一致，避免运行时 NoSuchMethodError） -->
+        <!-- Redisson（必须与composite-cache-core编译所用版本一致，避免运行时NoSuchMethodError） -->
         <dependency>
             <groupId>org.redisson</groupId>
             <artifactId>redisson-spring-boot-starter</artifactId>
@@ -77,14 +77,14 @@
             <version>8.0.28</version>
         </dependency>
 
-        <!-- Druid 数据源 -->
+        <!-- Druid数据源 -->
         <dependency>
             <groupId>com.alibaba</groupId>
             <artifactId>druid-spring-boot-starter</artifactId>
             <version>1.2.8</version>
         </dependency>
 
-        <!-- Actuator + Prometheus（提供 MeterRegistry，使缓存监控与 /actuator/prometheus 生效）-->
+        <!-- Actuator + Prometheus（提供MeterRegistry，使缓存监控与/actuator/prometheus生效）-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
@@ -109,8 +109,8 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Testcontainers：集成测试用真实 Redis（版本由 spring-boot-dependencies 管理）。
-             需要 Docker；测试类用 @Testcontainers(disabledWithoutDocker = true)，无 Docker 时自动跳过、不影响构建。 -->
+        <!-- Testcontainers：集成测试用真实Redis（版本由spring-boot-dependencies管理）。
+             需要Docker；测试类用@Testcontainers(disabledWithoutDocker = true)，无Docker时自动跳过、不影响构建。 -->
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers</artifactId>
@@ -136,7 +136,7 @@
                     <target>1.8</target>
                     <encoding>UTF-8</encoding>
                     <annotationProcessorPaths>
-                        <!-- Lombok 注解处理器 -->
+                        <!-- Lombok注解处理器 -->
                         <path>
                             <groupId>org.projectlombok</groupId>
                             <artifactId>lombok</artifactId>
@@ -160,7 +160,7 @@
                 </configuration>
             </plugin>
 
-            <!-- 跳过部署：测试模块不发布到 Maven 仓库 -->
+            <!-- 跳过部署：测试模块不发布到Maven仓库 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-deploy-plugin</artifactId>

@@ -8,7 +8,7 @@ import io.github.nitouge.cache.core.sync.listener.CacheSyncMessage;
 /**
  * 缓存同步策略
  *
- * @param <C> 实际客户端类型，如 RedissonClient、Properties 等
+ * @param <C> 实际客户端类型，如RedissonClient、Properties等
  */
 public interface CacheSyncPolicy<C> {
 
@@ -39,7 +39,7 @@ public interface CacheSyncPolicy<C> {
 
     /**
      * 设置真实的Client实例
-     * 注：留一个扩展点，可以直接设置应用中已经存在的Client实例，如：RedissonClient、Properties 等
+     * 注：留一个扩展点，可以直接设置应用中已经存在的Client实例，如：RedissonClient、Properties等
      */
     CacheSyncPolicy<C> setActualClient(C actualClient);
 

@@ -18,11 +18,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
 
 /**
- * 缓存 Provider 持有者：依据 {@link CacheConfig#getCacheMode() cacheMode} 一次性装配并持有
- * L1 / L2 {@link CacheProvider} 及同步策略，作为后续按 cacheName 创建缓存实例的工厂。
+ * 缓存Provider持有者：依据 {@link CacheConfig#getCacheMode() cacheMode} 一次性装配并持有
+ * L1 / L2 {@link CacheProvider} 及同步策略，作为后续按cacheName创建缓存实例的工厂。
  *
- * <p>L1 模式只装配 L1 provider，L2 模式只装配 L2 provider，COMPOSITE（默认分支）两者皆装配。
- * 同步策略仅注入 L1 provider（跨节点失效广播的发送方）。
+ * <p>L1模式只装配L1 provider，L2模式只装配L2 provider，COMPOSITE（默认分支）两者皆装配。
+ * 同步策略仅注入L1 provider（跨节点失效广播的发送方）。
  *
  */
 @Getter
@@ -36,12 +36,12 @@ public class CacheProviderHolder {
     private final CacheConfig cacheConfig;
 
     /**
-     * 构造期完成装配：按 cacheMode 装配对应层级的 provider，并为 L1 注入同步策略、为 L2 注入 Redisson 客户端。
+     * 构造期完成装配：按cacheMode装配对应层级的provider，并为L1注入同步策略、为L2注入Redisson客户端。
      *
-     * <p>装配逻辑收敛进构造器（字段 final），避免旧实现"静态工厂 + 私有空构造器 + 工厂内改实例字段"的混合形态（3.5）。
+     * <p>装配逻辑收敛进构造器（字段final），避免旧实现"静态工厂 + 私有空构造器 + 工厂内改实例字段"的混合形态。
      *
-     * @param cacheConfig       全局缓存配置，不可为 null
-     * @param actualCacheClient L2（Redis）实际客户端；L1 模式下可不参与装配
+     * @param cacheConfig       全局缓存配置，不可为null
+     * @param actualCacheClient L2（Redis）实际客户端；L1模式下可不参与装配
      */
     private CacheProviderHolder(CacheConfig cacheConfig, RedissonClient actualCacheClient) {
         this.cacheConfig = cacheConfig;
@@ -70,12 +70,12 @@ public class CacheProviderHolder {
     }
 
     /**
-     * 构建持有者：按 cacheMode 装配对应层级的 provider。
+     * 构建持有者：按cacheMode装配对应层级的provider。
      *
-     * @param cacheConfig       全局缓存配置，不可为 null
-     * @param actualCacheClient L2（Redis）实际客户端；L1 模式下可不参与装配
+     * @param cacheConfig       全局缓存配置，不可为null
+     * @param actualCacheClient L2（Redis）实际客户端；L1模式下可不参与装配
      * @return 装配完成的持有者
-     * @throws IllegalArgumentException cacheConfig 为 null 时
+     * @throws IllegalArgumentException cacheConfig 为 null时
      */
     public static CacheProviderHolder init(CacheConfig cacheConfig, RedissonClient actualCacheClient) {
         if (cacheConfig == null) {
@@ -85,11 +85,11 @@ public class CacheProviderHolder {
     }
 
     private static CacheSyncPolicy<?> initSyncPolicy(CacheConfig cacheConfig) {
-        // 传入完整同步配置：REDIS 默认走可靠版增强策略，可通过 cacheSyncPolicy.enhanced=false 回退基础版
+        // 传入完整同步配置：REDIS默认走可靠版增强策略，可通过cacheSyncPolicy.enhanced=false回退基础版
         return CacheSyncPolicyFactory.create(cacheConfig.getCacheSyncPolicy());
     }
 
-    /** 创建 L1 provider 并注入同步策略（L1 为跨节点失效广播的发送方）。 */
+    /** 创建L1provider并注入同步策略（L1为跨节点失效广播的发送方）。 */
     private static CacheProvider<?, ?> initL1Provider(CacheConfig cacheConfig, CacheSyncPolicy<?> cacheSyncPolicy) {
         CacheTypeEnum l1CacheType = cacheConfig.getComposite().getL1CacheType();
         CacheProvider<?, ?> provider = CacheProviderFactory.getCacheProvider(l1CacheType, cacheConfig);
@@ -98,12 +98,12 @@ public class CacheProviderHolder {
         return provider;
     }
 
-    /** 创建 L2 provider 并注入 Redisson 客户端。 */
+    /** 创建L2 provider并注入Redisson客户端。 */
     @SuppressWarnings("unchecked")
     private static CacheProvider<?, ?> initL2Provider(CacheConfig cacheConfig, RedissonClient actualCacheClient) {
-        // 无 Redisson 客户端时不创建 L2 provider（L2 依赖 Redisson 实现）：
-        // 交由 validateAndAdjustCacheMode 按"实际可用 provider"统一降级，避免 provider 存在但 build 恒返回 null
-        // 的模糊状态（C5-3）。此时 RedisCacheProvider 的"client 为 null"分支属真正的装配错误 → fail-fast。
+        // 无Redisson客户端时不创建L2 provider（L2依赖Redisson实现）：
+        // 交由validateAndAdjustCacheMode按"实际可用provider"统一降级，避免provider存在但build恒返回null的模糊状态。
+        // 此时RedisCacheProvider的"client为null"分支属真正的装配错误 → fail-fast。
         if (actualCacheClient == null) {
             log.warn("RedissonClient is null, skip initializing L2 provider (L2 requires Redisson)");
             return null;
@@ -126,20 +126,20 @@ public class CacheProviderHolder {
     }
 
     /**
-     * 按缓存模式创建缓存实例：优先取 {@link CacheSetting} 上指定的模式，未指定则回退全局 cacheMode。
+     * 按缓存模式创建缓存实例：优先取 {@link CacheSetting} 上指定的模式，未指定则回退全局cacheMode。
      *
-     * <p>当注解配置的 cacheMode 与全局配置文件的 cache-mode 不一致时：
+     * <p>当注解配置的cacheMode与全局配置文件的cache-mode不一致时：
      * <ul>
-     *   <li>注解要求 L1，但全局只初始化了 L2 -> 降级为 L2 only（L1 不可用）</li>
-     *   <li>注解要求 L2，但全局只初始化了 L1 -> 降级为 L1 only（L2 不可用）</li>
-     *   <li>注解要求 L1_L2，但全局只初始化了 L1 -> 降级为 L1 only</li>
-     *   <li>注解要求 L1_L2，但全局只初始化了 L2 -> 降级为 L2 only</li>
+     *   <li>注解要求L1，但全局只初始化了L2 -> 降级为L2 only（L1不可用）</li>
+     *   <li>注解要求L2，但全局只初始化了L1 -> 降级为L1 only（L2不可用）</li>
+     *   <li>注解要求L1_L2，但全局只初始化了L1 -> 降级为L1 only</li>
+     *   <li>注解要求L1_L2，但全局只初始化了L2 -> 降级为L2 only</li>
      * </ul>
      *
      * @param cacheName    缓存名，不可为空
-     * @param cacheSetting 该缓存的独立设置，不可为 null
+     * @param cacheSetting 该缓存的独立设置，不可为null
      * @return 对应模式的缓存（L1 / L2 / 组合缓存）
-     * @throws IllegalArgumentException cacheName 为空或 cacheSetting 为 null 时
+     * @throws IllegalArgumentException cacheName为空或cacheSetting为null时
      */
     public Cache getCache(String cacheName, CacheSetting cacheSetting) {
         if (cacheName == null || cacheName.isEmpty()) {
@@ -194,10 +194,10 @@ public class CacheProviderHolder {
 
         // 需要调整 - 记录警告日志并进行降级处理
         if (!hasL1 && !hasL2) {
-            // 没有任何 provider 可用：继续降级只会落到 null provider 上（后续 NPE），就地 fail-fast 并给出可操作提示
+            // 没有任何provider可用：继续降级只会落到null provider上（后续NPE），就地fail-fast并给出可操作提示
             throw new IllegalStateException(String.format(
                     "No cache provider available: cacheName=%s, requested=%s, globalMode=%s. "
-                            + "请检查 composite-cache.config.cache-mode / L1/L2 cache-type 配置，以及是否提供了 RedissonClient（L2 必需）",
+                            + "请检查composite-cache.config.cache-mode / L1/L2 cache-type 配置，以及是否提供了RedissonClient（L2必需）",
                     cacheName, requestedMode, cacheConfig.getCacheMode()));
         }
         if (requestedMode == CacheModeEnum.L1 && !hasL1) {
@@ -230,21 +230,21 @@ public class CacheProviderHolder {
     }
 
     /**
-     * 创建并返回独立的 L1 缓存实例。
+     * 创建并返回独立的L1缓存实例。
      */
     public L1Cache getL1Cache(String cacheName, CacheSetting cacheSetting) {
         if (l1CacheProvider == null) {
             throw new IllegalStateException("L1 cache provider not initialized, cacheName=" + cacheName
-                    + ". 请检查 cache-mode / L1 cache-type 配置");
+                    + ". 请检查cache-mode / L1 cache-type配置");
         }
         return (L1Cache) l1CacheProvider.build(cacheName, cacheSetting);
     }
 
     /**
-     * 创建并返回 L2 缓存实例。
+     * 创建并返回L2缓存实例。
      *
-     * <p>L2 provider 缺失（如未配置 Redis）时返回 {@code null}（仅告警，不抛异常），供上层降级判断；
-     * provider 存在但构建失败则包装为 {@link RuntimeException} 抛出。
+     * <p>L2 provider缺失（如未配置Redis）时返回 {@code null}（仅告警，不抛异常），供上层降级判断；
+     * provider存在但构建失败则包装为 {@link RuntimeException} 抛出。
      */
     public L2Cache getL2Cache(String cacheName, CacheSetting cacheSetting) {
         if (l2CacheProvider == null) {
@@ -266,17 +266,17 @@ public class CacheProviderHolder {
     /**
      * 创建组合（L1 + L2）缓存实例。
      *
-     * <p>当 L2 不可用（{@link #getL2Cache} 返回 null）时<b>降级为纯 L1</b>，直接返回 L1 缓存，
-     * 避免以 null 的 L2 构造组合缓存后在读写路径上 NPE。
+     * <p>当L2不可用（{@link #getL2Cache} 返回null）时<b>降级为纯L1</b>，直接返回L1缓存，
+     * 避免以null的L2构造组合缓存后在读写路径上NPE。
      */
     public Cache getCompositeCache(String cacheName, CacheSetting cacheSetting) {
         try {
             L1Cache l1Cache = getL1Cache(cacheName, cacheSetting);
             L2Cache l2Cache = getL2Cache(cacheName, cacheSetting);
 
-            // L2 不可用（无 RedissonClient / L2 provider 缺失）时安全降级为纯 L1，
-            // 避免用 null 的 l2Cache 构造 CompositeCache 后在读写路径上 NPE。
-            // （Redisson 为必需依赖；此分支对应"未配置/连不上 Redis"的退化场景。）
+            // L2不可用（无RedissonClient / L2 provider缺失）时安全降级为纯L1，
+            // 避免用null的l2Cache构造CompositeCache后在读写路径上NPE。
+            // （Redisson为必需依赖；此分支对应"未配置/连不上Redis"的退化场景。）
             if (l2Cache == null) {
                 log.warn("L2 cache unavailable (no RedissonClient?), degrade to L1-only for cacheName={}", cacheName);
                 return l1Cache;

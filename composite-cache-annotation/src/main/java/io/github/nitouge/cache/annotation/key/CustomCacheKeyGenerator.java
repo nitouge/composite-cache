@@ -8,7 +8,7 @@ import java.util.Collection;
 import java.util.Map;
 
 /**
- * 自定义缓存 Key 生成器
+ * 自定义缓存Key生成器
  *
  * <p>生成格式：{@code ClassName:methodName:param1:param2:...}
  *
@@ -21,17 +21,17 @@ import java.util.Map;
  *
  * <h3>特性</h3>
  * <ul>
- *   <li>包含类名和方法名，避免 Key 冲突</li>
+ *   <li>包含类名和方法名，避免key冲突</li>
  *   <li>支持基本类型数组</li>
- *   <li>支持集合和 Map</li>
- *   <li>自动处理 null 值</li>
+ *   <li>支持集合和Map</li>
+ *   <li>自动处理null值</li>
  * </ul>
  *
  */
 public class CustomCacheKeyGenerator implements CacheKeyGenerator {
 
     /**
-     * 生成缓存 Key（完整版）
+     * 生成缓存Key（完整版）
      *
      * <p>格式：{@code ClassName:methodName:param1:param2:...}
      *
@@ -67,11 +67,11 @@ public class CustomCacheKeyGenerator implements CacheKeyGenerator {
     }
     
     /**
-     * 生成缓存 Key（简化版，用于 SpEL 表达式解析后的 Key）
+     * 生成缓存Key（简化版，用于SpEL表达式解析后的Key）
      *
-     * <p>直接返回 keyValue，不添加类名和方法名前缀。
+     * <p>直接返回keyValue，不添加类名和方法名前缀。
      *
-     * @param keyValue SpEL 表达式解析后的值
+     * @param keyValue SpEL表达式解析后的值
      * @return 缓存 Key
      */
     @Override
@@ -80,7 +80,7 @@ public class CustomCacheKeyGenerator implements CacheKeyGenerator {
             return "null";
         }
 
-        // 如果是集合、数组或 Map，格式化输出
+        // 如果是集合、数组或Map，格式化输出
         StringBuilder key = new StringBuilder();
         if (keyValue.getClass().isArray()) {
             appendArray(key, keyValue);
@@ -98,7 +98,7 @@ public class CustomCacheKeyGenerator implements CacheKeyGenerator {
     }
     
     /**
-     * 添加参数到 Key
+     * 添加参数到Key
      */
     private void appendParam(StringBuilder key, Object param) {
         if (param == null) {
@@ -115,7 +115,7 @@ public class CustomCacheKeyGenerator implements CacheKeyGenerator {
     }
 
     /**
-     * 添加数组到 Key
+     * 添加数组到Key
      */
     private void appendArray(StringBuilder key, Object array) {
         key.append("[");
@@ -131,7 +131,7 @@ public class CustomCacheKeyGenerator implements CacheKeyGenerator {
     }
 
     /**
-     * 添加集合到 Key
+     * 添加集合到Key
      */
     private void appendCollection(StringBuilder key, Collection<?> collection) {
         key.append("[");
@@ -146,7 +146,7 @@ public class CustomCacheKeyGenerator implements CacheKeyGenerator {
     }
 
     /**
-     * 添加 Map 到 Key
+     * 添加Map到Key
      */
     private void appendMap(StringBuilder key, Map<?, ?> map) {
         key.append("{");

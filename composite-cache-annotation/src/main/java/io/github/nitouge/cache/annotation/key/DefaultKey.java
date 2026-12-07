@@ -7,14 +7,14 @@ import java.io.Serializable;
 import java.util.Arrays;
 
 /**
- * 默认缓存 Key
+ * 默认缓存Key
  *
- * <p>用于封装多个参数或数组参数作为缓存 Key。
+ * <p>用于封装多个参数或数组参数作为缓存Key。
  *
  * <h3>特性</h3>
  * <ul>
- *   <li>实现 Serializable，可序列化</li>
- *   <li>重写 equals 和 hashCode，支持正确的比较</li>
+ *   <li>实现Serializable，可序列化</li>
+ *   <li>重写equals和hashCode，支持正确的比较</li>
  *   <li>使用深度比较，支持数组参数</li>
  *   <li>提供空实例 {@link #EMPTY}</li>
  * </ul>
@@ -47,7 +47,7 @@ public class DefaultKey implements Serializable {
     private final Object[] params;
     
     /**
-     * 预计算的 hashCode
+     * 预计算的hashCode
      */
     private final int hashCode;
 
@@ -63,7 +63,7 @@ public class DefaultKey implements Serializable {
     }
 
     /**
-     * 比较两个 DefaultKey 是否相等
+     * 比较两个DefaultKey是否相等
      *
      * <p>使用深度比较，支持数组参数。
      */
@@ -80,9 +80,9 @@ public class DefaultKey implements Serializable {
     }
 
     /**
-     * 返回 hashCode
+     * 返回hashCode
      *
-     * <p>使用深度 hashCode，支持数组参数。
+     * <p>使用深度hashCode，支持数组参数。
      */
     @Override
     public int hashCode() {

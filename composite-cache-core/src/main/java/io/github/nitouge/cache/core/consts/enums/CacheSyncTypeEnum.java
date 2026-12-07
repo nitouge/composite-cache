@@ -7,7 +7,7 @@ import lombok.ToString;
 /**
  * 缓存同步消息的操作类型，标识接收方应执行的动作。
  *
- * <p>{@link #EVICT} 删除指定 key 的缓存，{@link #CLEAR} 清空整个缓存，
+ * <p>{@link #EVICT} 删除指定key的缓存，{@link #CLEAR} 清空整个缓存，
  * {@link #REFRESH} 触发异步加载刷新。
  *
  */

@@ -19,7 +19,7 @@ import java.lang.annotation.Target;
  *   <li>缓存命中 - 直接返回缓存值，不执行方法</li>
  *   <li>缓存未命中 - 执行方法并将结果缓存</li>
  *   <li>异常降级 - 缓存操作失败时可降级到直接执行方法</li>
- *   <li>灵活配置 - 支持 L1/L2 独立配置或组合配置</li>
+ *   <li>灵活配置 - 支持L1/L2独立配置或组合配置</li>
  * </ul>
  * 
  * <h3>使用示例</h3>
@@ -33,7 +33,7 @@ import java.lang.annotation.Target;
  *     return userMapper.selectById(id);
  * }
  * 
- * // 自定义 L1+L2 配置
+ * // 自定义L1+L2配置
  * @CacheAble(
  *     cacheName = "product",
  *     keyExpr = "#productId",
@@ -45,7 +45,7 @@ import java.lang.annotation.Target;
  *     return productMapper.selectById(productId);
  * }
  * 
- * // 只使用 L2 缓存（Redis）
+ * // 只使用L2缓存（Redis）
  * @CacheAble(
  *     cacheName = "order",
  *     keyExpr = "#orderId",
@@ -58,8 +58,8 @@ import java.lang.annotation.Target;
  * 
  * <h3>执行流程</h3>
  * <pre>
- * 1. 根据 keyExpr 生成缓存 Key
- * 2. 查询缓存（ L1 -> L2 或单级）
+ * 1. 根据 keyExpr 生成缓存Key
+ * 2. 查询缓存（L1 -> L2或单级）
  * 3. 命中：直接返回缓存值
  * 4. 未命中：执行方法 -> 缓存结果 -> 返回
  * </pre>

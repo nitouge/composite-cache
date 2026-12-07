@@ -203,8 +203,17 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
                         return;
                     }
                 } finally {
+                    // 租约 lockTimeout 可能在发布耗时超过 lockTimeout 时先到期，
+                    // 此时 isHeldByCurrentThread() 仍为 true（本地判断），但 Redis 中锁已释放，
+                    // unlock() 会抛 IllegalMonitorStateException。这里吞掉该异常：
+                    // 消息已经发布成功，若让它冒泡到外层 catch 会触发重复发布和误补偿。
                     if (lock.isHeldByCurrentThread()) {
-                        lock.unlock();
+                        try {
+                            lock.unlock();
+                        } catch (IllegalMonitorStateException e) {
+                            log.debug("Cache sync lock lease already expired, skip unlock, key={}, type={}",
+                                    message.getKey(), message.getCacheSyncType());
+                        }
                     }
                 }
 

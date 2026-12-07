@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * {@link EnhancedRedisCacheSyncPolicy} 中版本检查（乱序保护）逻辑的测试。
  * 门控被拆分为只读的 {@code isStaleVersion} 检查和成功后的 {@code commitVersion} 写入
- * （两者均为纯逻辑，无需 Redis），此处通过反射调用。
+ * （两者均为纯逻辑，无需Redis），此处通过反射调用。
  *
  */
 public class EnhancedRedisCacheSyncPolicyVersionTest {
@@ -44,7 +44,7 @@ public class EnhancedRedisCacheSyncPolicyVersionTest {
         return (boolean) isStaleVersion.invoke(policy, msg(cacheName, key, version));
     }
 
-    /** 模拟 onMessage 的两阶段流程：非 stale 才处理并提交版本；返回是否被处理。 */
+    /** 模拟onMessage的两阶段流程：非stale才处理并提交版本；返回是否被处理。 */
     private boolean process(String cacheName, Object key, long version) throws Exception {
         CacheSyncMessage m = msg(cacheName, key, version);
         if ((boolean) isStaleVersion.invoke(policy, m)) {
@@ -80,33 +80,33 @@ public class EnhancedRedisCacheSyncPolicyVersionTest {
     @Test
     public void differentKeys_shouldBeIndependent() throws Exception {
         assertThat(process("user", 1L, 100L)).isTrue();
-        assertThat(process("user", 2L, 50L)).isTrue();   // 不同 key 各自独立计版本
+        assertThat(process("user", 2L, 50L)).isTrue();   // 不同key各自独立计版本
     }
 
     @Test
     public void sameKeyDifferentCache_shouldBeIndependent() throws Exception {
         assertThat(process("user", 1L, 100L)).isTrue();
-        assertThat(process("order", 1L, 50L)).isTrue();  // 不同 cacheName 各自独立
+        assertThat(process("order", 1L, 50L)).isTrue();  // 不同cacheName各自独立
     }
 
     @Test
     public void zeroVersion_shouldNotBeGated() throws Exception {
-        // version<=0 表示未设置版本号，跳过门控以保持兼容
+        // version<=0表示未设置版本号，跳过门控以保持兼容
         assertThat(process("user", 1L, 0L)).isTrue();
         assertThat(process("user", 1L, 0L)).isTrue();
     }
 
     @Test
     public void nullKey_shouldNotBeGated() throws Exception {
-        // 全局操作（如 CLEAR）不做版本门控
+        // 全局操作（如CLEAR）不做版本门控
         assertThat(process("user", null, 100L)).isTrue();
         assertThat(process("user", null, 50L)).isTrue();
     }
 
     /**
-     * C8-1 回归：{@code isStaleVersion} 是<b>只读</b>判断，单独调用不提交版本号。
-     * 模拟"监听器处理失败 → 未 commit"：同版本的重发/补偿消息仍能被处理，不会被误判为 stale，
-     * 从而避免处理失败后 L1 永久脏数据。
+     * {@code isStaleVersion} 是<b>只读</b>判断，单独调用不提交版本号。
+     * 模拟"监听器处理失败 → 未commit"：同版本的重发/补偿消息仍能被处理，不会被误判为stale，
+     * 从而避免处理失败后L1永久脏数据。
      */
     @Test
     public void isStaleVersionIsReadOnly_failedProcessingDoesNotGateResend() throws Exception {
@@ -115,7 +115,7 @@ public class EnhancedRedisCacheSyncPolicyVersionTest {
         assertThat(stale("user", 1L, 100L)).isFalse();
         // 模拟一次处理失败（未提交版本）→ 重发同版本仍可处理
         assertThat(process("user", 1L, 100L)).isTrue();
-        // 处理成功并提交版本后，再来的同版本才视为 stale
+        // 处理成功并提交版本后，再来的同版本才视为stale
         assertThat(process("user", 1L, 100L)).isFalse();
     }
 }

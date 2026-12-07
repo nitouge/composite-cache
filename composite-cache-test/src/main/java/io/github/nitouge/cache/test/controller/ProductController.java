@@ -16,8 +16,8 @@ import java.util.Map;
  *
  * <p>测试接口说明：
  * <ul>
- *   <li>GET /product/{id} - 查询商品（使用 L1+L2 缓存）</li>
- *   <li>GET /product/category/{category} - 查询分类商品（使用 L1 缓存）</li>
+ *   <li>GET /product/{id} - 查询商品（使用L1+L2缓存）</li>
+ *   <li>GET /product/category/{category} - 查询分类商品（使用L1缓存）</li>
  *   <li>PUT /product/{id}/price - 更新商品价格（更新缓存）</li>
  *   <li>PUT /product/{id}/stock - 更新商品库存（更新缓存）</li>
  *   <li>DELETE /product/{id} - 删除商品（清除缓存）</li>
@@ -37,10 +37,10 @@ public class ProductController {
      * 
      * <p>测试步骤：
      * <ol>
-     *   <li>第一次访问：从数据库加载，缓存到 L1 和 L2</li>
-     *   <li>第二次访问：从 L1 缓存返回（极快，<1ms）</li>
-     *   <li>等待 60 秒后访问：L1 过期，从 L2 返回（快，几ms）</li>
-     *   <li>等待 5 分钟后访问：L2 过期，从数据库重新加载</li>
+     *   <li>第一次访问：从数据库加载，缓存到L1和L2</li>
+     *   <li>第二次访问：从L1缓存返回（极快，<1ms）</li>
+     *   <li>等待60秒后访问：L1过期，从L2返回（快，几ms）</li>
+     *   <li>等待5分钟后访问：L2过期，从数据库重新加载</li>
      * </ol>
      * 
      * @param id 商品ID
@@ -61,7 +61,7 @@ public class ProductController {
     }
 
     /**
-     * 根据分类查询商品列表（使用 L1 缓存）
+     * 根据分类查询商品列表（使用L1缓存）
      * 
      * @param category 商品分类
      * @return 商品列表
@@ -131,7 +131,7 @@ public class ProductController {
      * <ol>
      *   <li>先查询商品，缓存数据</li>
      *   <li>删除商品，缓存会自动清除</li>
-     *   <li>再次查询，返回 null（缓存已清除）</li>
+     *   <li>再次查询，返回null（缓存已清除）</li>
      * </ol>
      * 
      * @param id 商品ID
@@ -182,13 +182,13 @@ public class ProductController {
         
         Map<String, String> steps = new HashMap<>();
         steps.put("1", "GET /product/1 - 第一次查询，从数据库加载（慢）");
-        steps.put("2", "GET /product/1 - 第二次查询，从 L1 缓存返回（极快，<1ms）");
+        steps.put("2", "GET /product/1 - 第二次查询，从L1缓存返回（极快，<1ms）");
         steps.put("3", "GET /product/1/nocache - 不使用缓存查询，对比性能差异");
         steps.put("4", "PUT /product/1/price?price=8999 - 更新价格，缓存自动更新");
         steps.put("5", "GET /product/1 - 查询商品，返回更新后的价格（从缓存）");
-        steps.put("6", "GET /product/category/手机 - 查询分类商品（L1 缓存 1 分钟）");
+        steps.put("6", "GET /product/category/手机 - 查询分类商品（L1缓存 1 分钟）");
         steps.put("7", "DELETE /product/1 - 删除商品，缓存自动清除");
-        steps.put("8", "GET /product/1 - 查询已删除的商品，返回 null");
+        steps.put("8", "GET /product/1 - 查询已删除的商品，返回null");
         
         result.put("testSteps", steps);
         

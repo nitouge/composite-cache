@@ -15,13 +15,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 调度任务与调度器的回归测试（C14-5）。
+ * 调度任务与调度器的回归测试。
  *
  * <p>关键契约：
  * <ul>
  *   <li>任务内部异常必须被吞掉，否则 {@code scheduleWithFixedDelay} 会静默终止周期任务</li>
- *   <li>任务结束后必须清理 MDC.SID，避免污染复用的调度线程</li>
- *   <li>两个 Support 的调度器是进程单例，shutdown 后可重建</li>
+ *   <li>任务结束后必须清理MDC.SID，避免污染复用的调度线程</li>
+ *   <li>两个Support的调度器是进程单例，shutdown后可重建</li>
  * </ul>
  */
 public class ScheduleTaskTest {

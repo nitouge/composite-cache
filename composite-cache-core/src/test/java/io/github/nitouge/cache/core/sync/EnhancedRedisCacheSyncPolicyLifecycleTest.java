@@ -22,13 +22,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link EnhancedRedisCacheSyncPolicy} 生命周期与消息过滤的回归测试（C8-10）。
+ * {@link EnhancedRedisCacheSyncPolicy} 生命周期与消息过滤的回归测试。
  *
  * <p>覆盖：
  * <ul>
- *   <li>run() 注册 RTopic 监听；close() 移除监听并复位 start，可再次 run()（避免重建泄漏）</li>
- *   <li>enableAck 时 ACK topic 的监听同样被清理</li>
- *   <li>onMessage 过滤本实例自发消息 + 按 messageId 去重</li>
+ *   <li>run()注册RTopic监听；close()移除监听并复位start，可再次run()（避免重建泄漏）</li>
+ *   <li>enableAck时ACK topic的监听同样被清理</li>
+ *   <li>onMessage过滤本实例自发消息 + 按messageId去重</li>
  * </ul>
  */
 public class EnhancedRedisCacheSyncPolicyLifecycleTest {
@@ -63,7 +63,7 @@ public class EnhancedRedisCacheSyncPolicyLifecycleTest {
         policy.close();
         verify(topic).removeAllListeners();
 
-        // start 已复位：再次 run() 应重新注册（旧实现关闭后无法重启）
+        // start已复位：再次run()应重新注册（旧实现关闭后无法重启）
         policy.run();
         verify(topic, times(2)).addListenerAsync(eq(CacheSyncMessage.class), any());
         policy.close();
@@ -111,7 +111,7 @@ public class EnhancedRedisCacheSyncPolicyLifecycleTest {
         onMessage.invoke(policy, other);
         verify(listener, times(1)).onMessage(any());
 
-        // 3) 同 messageId 重复投递：被去重
+        // 3) 同messageId重复投递：被去重
         onMessage.invoke(policy, message("other", "m-1"));
         verify(listener, times(1)).onMessage(any());
     }
@@ -128,7 +128,7 @@ public class EnhancedRedisCacheSyncPolicyLifecycleTest {
     }
 
     /**
-     * C8-10 补偿路径：超过 1 小时的失败消息应被放弃且不再重新入队（避免无限补偿）。
+     * 补偿路径：超过1小时的失败消息应被放弃且不再重新入队（避免无限补偿）。
      */
     @Test
     @SuppressWarnings("unchecked")

@@ -11,8 +11,8 @@ import java.util.List;
 /**
  * 用户 + 订单 组合视图（级联加载的安全产物）。
  *
- * <p>由 {@code CacheTemplate.batchGetOrLoadCombined} 的 assembler 组合而成：它是一个<b>新对象</b>，
- * 不修改被缓存的 {@link User}/{@link Order}，因此不会污染 L1 缓存（对比直接给 user/order 挂关联的副作用写法）。
+ * <p>由 {@code CacheTemplate.batchGetOrLoadCombined} 的assembler组合而成：它是一个<b>新对象</b>，
+ * 不修改被缓存的 {@link User}/{@link Order}，因此不会污染L1缓存（对比直接给user/order挂关联的副作用写法）。
  *
  */
 @Data

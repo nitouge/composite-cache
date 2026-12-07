@@ -153,8 +153,8 @@ public class UserService {
      * 热点数据查询 - 使用逻辑过期策略（注解级别配置）
      * <p>
      * 特性：
-     * 1. 使用 LOGICAL_EXPIRE 策略，永不阻塞
-     * 2. logicalExpirePhysicalTtlFactor = 0，Redis key 永不过期
+     * 1. 使用LOGICAL_EXPIRE策略，永不阻塞
+     * 2. logicalExpirePhysicalTtlFactor = 0，Redis key永不过期
      * 3. 适合高并发热点数据
      */
     @CacheAble(
@@ -178,7 +178,7 @@ public class UserService {
      * 普通热点数据查询 - 使用逻辑过期策略 + 物理TTL兜底
      * <p>
      * 特性：
-     * 1. 使用 LOGICAL_EXPIRE 策略
+     * 1. 使用LOGICAL_EXPIRE策略
      * 2. logicalExpirePhysicalTtlFactor = 3，物理TTL = 60s * 3 = 180s
      * 3. 提供兜底保护，防止异步刷新失败导致脏数据永久存在
      */
@@ -203,7 +203,7 @@ public class UserService {
      * 使用分布式锁策略的查询（注解级别配置）
      * <p>
      * 特性：
-     * 1. 使用 LOCK 策略，避免缓存击穿
+     * 1. 使用LOCK策略，避免缓存击穿
      * 2. 适合普通数据，非热点场景
      */
     @CacheAble(

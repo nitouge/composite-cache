@@ -65,7 +65,7 @@ public class Application {
 }
 ```
 
-> 自动装配通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`（并兼容旧版 `spring.factories`）完成。
+> 自动装配通过 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 完成（Spring Boot 2.7+ 的自动装配机制），无需 `@Enable` 注解。
 
 ## 注解方式使用
 
@@ -215,12 +215,28 @@ private ProductCacheService productCacheService;
 // 查询单个（带缓存）
 Product p = productCacheService.getOrLoad(1L);
 
-// 批量查询（部分命中回源）
-List<Product> products = productCacheService.batchGetOrLoad(Arrays.asList(1L, 2L, 3L));
+// 批量查询（部分命中回源）；CacheService 的批量返回 Map，不是 List
+Map<Long, Product> products = productCacheService.batchGetOrLoad(Arrays.asList(1L, 2L, 3L));
+
+// 需要“按入参顺序返回 List”时用 CacheTemplate 的 List 风格：
+// List<Product> ordered = cacheTemplate.batchGetOrLoadList(
+//         "product", ids, Product::getId, missIds -> productMapper.selectBatchIds(missIds));
 
 // 更新（先更DB再删缓存）
 productCacheService.update(1L, updatedProduct);
 ```
+
+**两者怎么选（同源，命中同一缓存项）：**
+
+| 维度 | `CacheTemplate` | `CacheService<K, R>` |
+|---|---|---|
+| 定位 | 通用、无类型门面；每次显式传 `cacheName` | 业务维度类型化门面；一个缓存维度实现一个类 |
+| key | 原样业务 key，或自定义 `keyBuilder` | 统一走 `buildCacheKey`：基本类型直通（与注解 `keyExpr` 对齐），DTO 必须重写 |
+| 回源 | 每次调用传 `Callable`/loader | 固定实现 `queryData`/`queryDataList` |
+| 批量 | Map 核心 + List 便捷（`batchGetOrLoadList`/`AsMap`）+ 级联 `batchGetOrLoadCombined` + `chunkedLoad` | 仅 Map 风格 `batchGet`/`batchGetOrLoad`/`batchReload`/`batchEvict` |
+| 更新语义 | 无 `update`，自行“先更 DB 再 evict” | `update()` = `updateData()` + `evict()` |
+| 返回 | `put` 为 void；List 风格按入参顺序、跳过 null | `put` 直通返回入参；`reload`/`batchReload` 返回回源结果 |
+| 适用 | 动态 cacheName、一次性调用、复杂批量/级联 | 同一业务多处调用，想收敛 key 与回源逻辑、获得类型安全 |
 
 ## SpEL 表达式
 

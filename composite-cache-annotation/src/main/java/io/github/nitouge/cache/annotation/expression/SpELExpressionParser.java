@@ -14,15 +14,15 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * SpEL 表达式解析器
+ * SpEL表达式解析器
  *
- * <p>简化的 SpEL 表达式处理，直接使用 Spring 的 SpEL 支持。
+ * <p>简化的SpEL表达式处理，直接使用Spring的SpEL支持。
  *
  * <h3>支持的表达式</h3>
  * <ul>
  *   <li>#参数名 - 方法参数</li>
  *   <li>#参数名.属性 - 对象属性</li>
- *   <li>#result - 方法返回值（仅 CachePut 可用）</li>
+ *   <li>#result - 方法返回值（仅CachePut可用）</li>
  *   <li>字符串拼接 - 'prefix:' + #id</li>
  * </ul>
  *
@@ -30,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SpELExpressionParser {
 
     /**
-     * Spring SpEL 解析器
+     * Spring SpEL解析器
      */
     private final ExpressionParser parser = new SpelExpressionParser();
 
@@ -45,9 +45,9 @@ public class SpELExpressionParser {
     private final Map<String, Expression> expressionCache = new ConcurrentHashMap<>(256);
 
     /**
-     * 解析 SpEL 表达式
+     * 解析SpEL表达式
      *
-     * @param expressionString SpEL 表达式字符串
+     * @param expressionString SpEL表达式字符串
      * @param method 方法对象
      * @param args 方法参数
      * @param target 目标对象
@@ -58,7 +58,7 @@ public class SpELExpressionParser {
     public Object parseExpression(String expressionString, Method method, Object[] args,
                                   Object target, Object result, String annotationType) {
         try {
-            // 获取或创建 Expression 对象
+            // 获取或创建Expression对象
             Expression expression = expressionCache.computeIfAbsent(
                 expressionString,
                 expr -> parser.parseExpression(expr)
@@ -86,7 +86,7 @@ public class SpELExpressionParser {
      */
     private EvaluationContext createEvaluationContext(Method method, Object[] args,
                                                      Object target, Object result) {
-        // 使用 Spring 的 MethodBasedEvaluationContext
+        // 使用Spring的MethodBasedEvaluationContext
         StandardEvaluationContext context = new StandardEvaluationContext();
         
         // 设置根对象
@@ -100,9 +100,9 @@ public class SpELExpressionParser {
             }
         }
         
-        // 设置返回值（用于 @CachePut / @Caches）：
-        // 无条件注册，使方法返回 null 时 #result 求值结果为 null（与 Spring Cache 语义一致），
-        // 而不是"变量未定义"导致解析异常（A2-3）。
+        // 设置返回值（用于@CachePut / @Caches）：
+        // 无条件注册，使方法返回null时#result求值结果为null（与Spring Cache语义一致），
+        // 而不是"变量未定义"导致解析异常。
         context.setVariable("result", result);
         
         return context;

@@ -103,7 +103,7 @@ public @interface Cache_L2 {
      * <p>注意：
      * <ul>
      *   <li>L2的TTL应该大于L1的TTL，保证L1过期后可以从L2回填</li>
-     *   <li>使用 -1 时，需要通过 @CacheEvict 或其他方式主动清理过期数据</li>
+     *   <li>使用-1时，需要通过@CacheEvict或其他方式主动清理过期数据</li>
      * </ul>
      *
      * @return 有效时间，默认300秒（5分钟）
@@ -135,14 +135,14 @@ public @interface Cache_L2 {
      *
      * <p>使用场景：
      * <ul>
-     *   <li>热点数据 - 使用 LOGICAL_EXPIRE，保证高并发下的可用性</li>
-     *   <li>普通数据 - 使用 LOCK，避免缓存击穿，节省资源</li>
-     *   <li>临时数据 - 使用 NONE，允许短暂击穿，提高性能</li>
+     *   <li>热点数据 - 使用LOGICAL_EXPIRE，保证高并发下的可用性</li>
+     *   <li>普通数据 - 使用LOCK，避免缓存击穿，节省资源</li>
+     *   <li>临时数据 - 使用NONE，允许短暂击穿，提高性能</li>
      * </ul>
      *
      * <p>优先级：注解显式指定 > CacheName配置 > 全局配置
      *
-     * @return 回源策略，默认 AUTO（使用配置文件）
+     * @return 回源策略，默认AUTO（使用配置文件）
      * @see RedisLoadStrategyEnum
      */
     RedisLoadStrategyEnum loadStrategy() default RedisLoadStrategyEnum.AUTO;
@@ -161,11 +161,11 @@ public @interface Cache_L2 {
      *
      * <p>使用场景：
      * <ul>
-     *   <li>核心热点数据 - 设置为 0，完全依赖逻辑过期和异步刷新</li>
-     *   <li>普通热点数据 - 设置为 2-5，提供兜底保护，防止异步刷新失败导致脏数据永久存在</li>
+     *   <li>核心热点数据 - 设置为0，完全依赖逻辑过期和异步刷新</li>
+     *   <li>普通热点数据 - 设置为2-5，提供兜底保护，防止异步刷新失败导致脏数据永久存在</li>
      * </ul>
      *
-     * @return 物理TTL倍数，默认 -1（使用全局配置）
+     * @return 物理TTL倍数，默认-1（使用全局配置）
      */
     int logicalExpirePhysicalTtlFactor() default -1;
 

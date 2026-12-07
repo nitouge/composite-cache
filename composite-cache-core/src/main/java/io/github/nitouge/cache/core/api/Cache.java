@@ -125,11 +125,11 @@ public interface Cache extends CacheBatchOperations {
     /**
      * 如果指定的key不存在，则设置缓存项，如果存在，则返回存在的值。
      *
-     * <p><b>注意：本默认实现是"读后写"，非原子</b>——组合缓存层无法跨 L1+L2 做 CAS。
-     * 并发场景下可能有多个线程同时判定为"不存在"而都写入；需要严格原子语义时，请直接对 L2
-     * （{@code RedissonRBucketCache} 基于 Redisson {@code trySet}）操作，或改用 {@link #get(Object, Callable)} 单飞加载。
+     * <p><b>注意：本默认实现是"读后写"，非原子</b>——组合缓存层无法跨L1+L2做CAS。
+     * 并发场景下可能有多个线程同时判定为"不存在"而都写入；需要严格原子语义时，请直接对L2
+     * （{@code RedissonRBucketCache} 基于Redisson {@code trySet}）操作，或改用 {@link #get(Object, Callable)} 单飞加载。
      *
-     * <p>用 {@link #isExists(Object)} 判断存在性，使已缓存的 NullValue（空值占位，防穿透）也视为"已存在"、
+     * <p>用 {@link #isExists(Object)} 判断存在性，使已缓存的NullValue（空值占位，防穿透）也视为"已存在"、
      * 不被覆盖；返回的"现有值"对空值占位为 {@code null}。
      *
      * @see #put(Object, Object)
@@ -169,7 +169,7 @@ public interface Cache extends CacheBatchOperations {
     /**
      * 检查key是否存在
      *
-     * @return true 表示存在，false 表示不存在
+     * @return true表示存在，false表示不存在
      */
     boolean isExists(Object key);
 

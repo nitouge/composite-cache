@@ -5,17 +5,17 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link NullValueWrapper#equals} 契约回归测试（C3-3）。
+ * {@link NullValueWrapper#equals} 契约回归测试。
  *
- * <p>历史 bug：{@code equals(Object obj){ return this == obj || obj == null; }}——
- * 使 {@code x.equals(null)} 返回 true，违反 {@link Object#equals} 契约。
+ * <p>历史bug：{@code equals(Object obj){ return this == obj || obj == null; }}——
+ * 使 {@code x.equals(null)} 返回true，违反 {@link Object#equals} 契约。
  *
  */
 public class NullValueWrapperTest {
 
     @Test
     public void equalsNull_shouldBeFalse() {
-        // 契约：x.equals(null) 必须为 false
+        // 契约：x.equals(null) 必须为false
         assertThat(NullValueWrapper.NULL_VALUE_WRAPPER.equals(null)).isFalse();
     }
 

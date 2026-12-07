@@ -10,6 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -20,9 +21,9 @@ import static org.mockito.Mockito.when;
 /**
  * {@link CompositeCache} 与布隆过滤器（防穿透）的集成测试。
  *
- * <p>用 mock 的 L1 在 {@code get(key, callable)} 时执行被包装的加载器，模拟 L1+L2 未命中的回源时机，
- * 验证：未注册 → 正常回源；已注册且 key 不在过滤器 → 回源前被拦截（loader 不执行、返回 null）；
- * 已注册且 key 已知 → 正常回源。
+ * <p>用mock的L1在 {@code get(key, callable)} 时执行被包装的加载器，模拟L1+L2未命中的回源时机，
+ * 验证：未注册 → 正常回源；已注册且key不在过滤器 → 回源前被拦截（loader不执行、返回null）；
+ * 已注册且key已知 → 正常回源。
  *
  */
 @ExtendWith(MockitoExtension.class)
@@ -39,7 +40,7 @@ public class CompositeCacheBloomFilterTest {
         when(l1Cache.isLoadingCache()).thenReturn(false);
         CompositeCache cache = new CompositeCache("stock", new CacheConfig(), l1Cache, l2Cache);
         cache.setBloomFilter(bloom);
-        // 模拟 L1+L2 未命中：l1Cache.get(key, callable) 直接执行（被布隆包装后的）加载器
+        // 模拟L1+L2未命中：l1Cache.get(key, callable) 直接执行（被布隆包装后的）加载器
         when(l1Cache.get(any(), any(Callable.class)))
                 .thenAnswer(inv -> ((Callable<?>) inv.getArgument(1)).call());
         return cache;
@@ -63,7 +64,7 @@ public class CompositeCacheBloomFilterTest {
     @Test
     public void registeredCache_absentKeyBlockedBeforeDb() {
         GuavaCacheBloomFilter bloom = new GuavaCacheBloomFilter(1000, 0.01);
-        bloom.register("stock", 1000, 0.01); // 已注册但未放入 "404"
+        bloom.register("stock", 1000, 0.01); // 已注册但未放入"404"
         CompositeCache cache = newCache(bloom);
 
         AtomicInteger dbCalls = new AtomicInteger();
@@ -73,13 +74,13 @@ public class CompositeCacheBloomFilterTest {
         });
 
         assertThat(result).isNull();            // 被布隆拦截
-        assertThat(dbCalls.get()).isEqualTo(0); // 未回源 DB
+        assertThat(dbCalls.get()).isEqualTo(0); // 未回源DB
     }
 
     @Test
     public void registeredCache_knownKeyPassesAndLoads() {
         GuavaCacheBloomFilter bloom = new GuavaCacheBloomFilter(1000, 0.01);
-        bloom.warmUp("stock", Arrays.asList("1"), 0.01); // "1" 为已知合法 key
+        bloom.warmUp("stock", Collections.singletonList("1"), 0.01); // "1"为已知合法key
         CompositeCache cache = newCache(bloom);
 
         AtomicInteger dbCalls = new AtomicInteger();
@@ -89,6 +90,6 @@ public class CompositeCacheBloomFilterTest {
         });
 
         assertThat(result).isEqualTo("v");
-        assertThat(dbCalls.get()).isEqualTo(1); // 已知 key → 放行回源
+        assertThat(dbCalls.get()).isEqualTo(1); // 已知key → 放行回源
     }
 }

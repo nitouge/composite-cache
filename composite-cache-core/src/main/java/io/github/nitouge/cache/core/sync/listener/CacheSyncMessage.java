@@ -26,7 +26,7 @@ public class CacheSyncMessage implements Serializable {
      * 消息来源（历史字段）。
      *
      * <p>与 {@link #instanceId} 同源：二者只表示"发送方实例"，由 {@link #setMsgSrc(String)} /
-     * {@link #setInstanceId(String)} 同步维护，避免发送方只设其中一个、接收方按另一个过滤导致自过滤失效（6.6）。
+     * {@link #setInstanceId(String)} 同步维护，避免发送方只设其中一个、接收方按另一个过滤导致自过滤失效。
      */
     private String msgSrc;// 缓存同步消息来源
 
@@ -79,7 +79,7 @@ public class CacheSyncMessage implements Serializable {
     }
 
     public CacheSyncMessage(String msgSrc, String cacheType, String cacheName, CacheSyncTypeEnum cacheSyncType, Object key, String msgDesc) {
-        // msgSrc 与 instanceId 同源（见字段注释）
+        // msgSrc与instanceId同源（见字段注释）
         setMsgSrc(msgSrc);
         this.cacheType = cacheType;
         this.cacheName = cacheName;
@@ -102,7 +102,7 @@ public class CacheSyncMessage implements Serializable {
     }
 
     /**
-     * 设置实例 ID（同时同步 {@link #msgSrc}）。
+     * 设置实例ID（同时同步 {@link #msgSrc}）。
      *
      * @param instanceId 发送方实例标识
      * @return this（链式）
@@ -117,8 +117,8 @@ public class CacheSyncMessage implements Serializable {
         if (mdcContextMap == null || mdcContextMap.isEmpty()) {
             return mdcContextMap;
         }
-        // 返回副本并改写 trace 前缀（便于区分操作本身日志与消息通知触发的日志）；
-        // 不原地改写原 map——否则多次调用 getMdcContextMap() 会反复叠加前缀（如 cache_msg:cache_msg:trace）。
+        // 返回副本并改写trace前缀（便于区分操作本身日志与消息通知触发的日志）；
+        // 不原地改写原map——否则多次调用getMdcContextMap()会反复叠加前缀（如cache_msg:cache_msg:trace）。
         Map<String, String> result = new HashMap<>(mdcContextMap);
         String sid = result.get(CacheConsts.SID);
         if (sid != null && !sid.isEmpty()) {

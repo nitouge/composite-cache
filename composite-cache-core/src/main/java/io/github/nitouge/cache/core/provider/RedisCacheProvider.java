@@ -10,7 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RedissonClient;
 
 /**
- * Redis 缓存提供者
+ * Redis缓存提供者
  */
 @Slf4j
 public class RedisCacheProvider extends AbstractCacheProvider<L2Cache, RedissonClient> {
@@ -25,10 +25,11 @@ public class RedisCacheProvider extends AbstractCacheProvider<L2Cache, RedissonC
             throw new IllegalArgumentException("L2缓存的cacheSetting/L2CacheSetting不能为null: " + cacheName);
         }
         CacheDataTypeEnum dataType = cacheSetting.getL2CacheSetting().getDataType();
-        // 目前仅 String(RBucket) 已实现；Hash 等结构预留待实现，配置后先回退 String 保证可用
-        // 旧实现遇到 Hash 会返回 null → 上层 NPE，此处修正为安全回退 + 告警
+        // 目前仅String(RBucket) 已实现；Hash等结构预留待实现，配置后先回退String保证可用
+        // 旧实现遇到Hash会返回null → 上层NPE，此处修正为安全回退 + 告警
         if (dataType != null && dataType != CacheDataTypeEnum.DATA_TYPE_STRING) {
-            log.warn("L2 dataType={} not implemented yet, fallback to String(RBucket), cacheName={}", dataType, cacheName);
+            log.warn("L2 dataType={} not implemented yet, fallback to String(RBucket), cacheName={}",
+                    dataType, cacheName);
         }
         return this.buildRedisStringCache(cacheName, cacheSetting);
     }
@@ -36,11 +37,11 @@ public class RedisCacheProvider extends AbstractCacheProvider<L2Cache, RedissonC
     private L2Cache buildRedisStringCache(String cacheName, CacheSetting cacheSetting) {
         RedissonClient redissonClient = this.getActualCacheClient();
         if (redissonClient == null) {
-            // 编程式直接 new RedisCacheProvider 却忘记 setActualCacheClient 属于装配错误：
-            // fail-fast 暴露问题，而不是返回 null 让上层在更晚的地方 NPE（C5-3）。
-            // 正常装配下"无 Redisson"由 CacheProviderHolder 决定不创建 L2 provider（并降级 L1）。
+            // 编程式直接new RedisCacheProvider却忘记setActualCacheClient属于装配错误：
+            // fail-fast暴露问题，而不是返回null让上层在更晚的地方NPE。
+            // 正常装配下"无Redisson"由CacheProviderHolder决定不创建L2 provider（并降级L1）。
             throw new IllegalStateException("RedissonClient is not set for RedisCacheProvider, cacheName=" + cacheName
-                    + ". 请先调用 setActualCacheClient(redissonClient)，或改用 cacheMode=L1");
+                    + ". 请先调用setActualCacheClient(redissonClient)，或改用cacheMode=L1");
         }
         log.info("create a native Redisson RBucket instance, cacheName={}", cacheName);
         return new RedissonRBucketCache(cacheName, this.getCacheConfig(), cacheSetting, redissonClient);

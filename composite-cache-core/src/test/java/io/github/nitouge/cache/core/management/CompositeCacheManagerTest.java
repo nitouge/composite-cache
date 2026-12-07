@@ -16,12 +16,12 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link CompositeCacheManager} 的装配/销毁回归测试（C6-3）。
+ * {@link CompositeCacheManager} 的装配/销毁回归测试。
  *
  * <p>覆盖此前完全无测试的两条核心路径：
  * <ul>
- *   <li>同名缓存只创建一次（computeIfAbsent 去重）；dynamic=false / setting=null 时不创建</li>
- *   <li>destroy() 会逐缓存释放周期任务（C14-1：动态缓存的任务/对象泄漏）</li>
+ *   <li>同名缓存只创建一次（computeIfAbsent去重）；dynamic=false / setting=null时不创建</li>
+ *   <li>destroy()会逐缓存释放周期任务（动态缓存的任务/对象泄漏）</li>
  * </ul>
  */
 public class CompositeCacheManagerTest {
@@ -89,7 +89,7 @@ public class CompositeCacheManagerTest {
 
         manager.destroy();
 
-        // C14-1：destroy 后该缓存注册的周期任务已被取消并置空
+        // destroy后该缓存注册的周期任务已被取消并置空
         assertThat(futureField.get(cache)).isNull();
     }
 }

@@ -25,14 +25,14 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link RedissonRBucketCache#batchGet} 回归测试（C3-1）。
+ * {@link RedissonRBucketCache#batchGet} 回归测试。
  *
- * <p>历史 bug：命中列表用 {@code ConcurrentHashMap} 存储，当批量查询命中一个 NullValue（防穿透空值）
+ * <p>历史bug：命中列表用 {@code ConcurrentHashMap} 存储，当批量查询命中一个NullValue（防穿透空值）
  * 且 {@code returnNullValueKey=true} 时，会执行 {@code hitMap.put(key, null)}——ConcurrentHashMap
- * 不允许 null 值 → 抛 NPE，使空值命中被静默丢弃、退化为缓存穿透。修复改为
- * {@code Collections.synchronizedMap(HashMap)}（线程安全且允许 null）。
+ * 不允许null值 → 抛NPE，使空值命中被静默丢弃、退化为缓存穿透。修复改为
+ * {@code Collections.synchronizedMap(HashMap)}（线程安全且允许null）。
  *
- * <p>用 mock 的 RBatch/RFuture 模拟批量异步读返回一个 NullValueWrapper，验证不再 NPE 且空值 key 被保留。
+ * <p>用mock的RBatch/RFuture模拟批量异步读返回一个NullValueWrapper，验证不再NPE且空值key被保留。
  *
  */
 public class RedissonRBucketCacheBatchGetTest {
@@ -55,7 +55,7 @@ public class RedissonRBucketCacheBatchGetTest {
         RFuture<Object> future = mock(RFuture.class);
         when(bucketAsync.getAsync()).thenReturn(future);
 
-        // 使用 doAnswer 捕获 whenComplete 的回调参数，立即同步执行
+        // 使用doAnswer捕获whenComplete的回调参数，立即同步执行
         doAnswer(invocation -> {
             Object callback = invocation.getArgument(0);
             if (callback instanceof BiConsumer) {

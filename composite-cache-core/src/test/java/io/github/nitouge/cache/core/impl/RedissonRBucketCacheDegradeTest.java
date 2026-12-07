@@ -22,8 +22,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link RedissonRBucketCache} 运行期降级（P2-J）集成测试：用 mock 的 RBucket 抛 {@code RedisException}
- * 模拟 Redis 不可用，验证 get(key,callable) 在降级开启时回落到 loader，并在熔断打开后短路（不再触碰 Redis）。
+ * {@link RedissonRBucketCache} 运行期降级集成测试：用mock的RBucket抛 {@code RedisException}
+ * 模拟Redis不可用，验证get(key,callable)在降级开启时回落到loader，并在熔断打开后短路（不再触碰Redis）。
  *
  */
 public class RedissonRBucketCacheDegradeTest {
@@ -53,13 +53,13 @@ public class RedissonRBucketCacheDegradeTest {
 
         Callable<String> loader = () -> "db-value";
 
-        // 前两次：bucket.get() 抛连接异常 → 降级回源，并累计熔断失败（第 2 次达阈值打开熔断）
+        // 前两次：bucket.get()抛连接异常 → 降级回源，并累计熔断失败（第2次达阈值打开熔断）
         assertThat(cache.get("1", loader)).isEqualTo("db-value");
         assertThat(cache.get("1", loader)).isEqualTo("db-value");
-        // 第三次：熔断已打开 → 直接短路降级，不再调用 Redis
+        // 第三次：熔断已打开 → 直接短路降级，不再调用Redis
         assertThat(cache.get("1", loader)).isEqualTo("db-value");
 
-        // bucket.get() 仅在前两次被调用，第三次被熔断短路
+        // bucket.get()仅在前两次被调用，第三次被熔断短路
         verify(bucket, times(2)).get();
     }
 
@@ -70,7 +70,7 @@ public class RedissonRBucketCacheDegradeTest {
         when(bucket.get()).thenThrow(new RedisException("redis down"));
         RedissonRBucketCache cache = buildCache(false, bucket);
 
-        // 降级关闭（默认）：Redis 连接异常照常向上抛出，不被吞、不降级
+        // 降级关闭（默认）：Redis连接异常照常向上抛出，不被吞、不降级
         assertThatThrownBy(() -> cache.get("1", () -> "db-value"))
                 .isInstanceOf(RuntimeException.class);
     }

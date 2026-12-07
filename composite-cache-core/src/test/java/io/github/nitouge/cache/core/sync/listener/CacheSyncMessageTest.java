@@ -10,13 +10,13 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link CacheSyncMessage} 与 {@link SyncMessageSerializer} 回归测试（6.6 / 8.1 / C13-4）。
+ * {@link CacheSyncMessage} 与 {@link SyncMessageSerializer} 回归测试。
  *
  * <p>覆盖：
  * <ul>
  *   <li>来源标识只有一个事实来源：{@code msgSrc} 与 {@code instanceId} 互相同步</li>
- *   <li>同步消息 JSON 往返序列化</li>
- *   <li>含 java.time 值可被序列化（findAndRegisterModules + jsr310 依赖）</li>
+ *   <li>同步消息JSON往返序列化</li>
+ *   <li>含java.time值可被序列化（findAndRegisterModules + jsr310依赖）</li>
  * </ul>
  */
 public class CacheSyncMessageTest {
@@ -73,7 +73,7 @@ public class CacheSyncMessageTest {
 
     @Test
     public void serializer_shouldSupportJavaTimeValues() {
-        // C13-4：缺 jsr310 时 Jackson 会抛 InvalidDefinitionException；现在的依赖 + findAndRegisterModules 应可序列化
+        //缺jsr310时Jackson会抛InvalidDefinitionException；现在的依赖 + findAndRegisterModules应可序列化
         String json = SyncMessageSerializer.toJson(
                 Collections.singletonMap("time", LocalDateTime.of(2024, 1, 1, 10, 0)));
 

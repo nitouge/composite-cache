@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **一致性增强（可选）**：延迟双删策略、删除失败补偿、主从一致性处理
 
 #### 缓存同步
-- Redis Pub/Sub（默认，版本门控 + 去重）和 RabbitMQ 支持，Kafka 配置就绪
+- Redis Pub/Sub（默认，版本门控 + 去重）与 Kafka 支持（`cache-sync-policy.msg-type=REDIS / KAFKA`）
 - 版本门控（避免旧消息）、消息去重（避免重复处理）、异步发送（不阻塞主流程）、失败补偿机制
 
 #### 运维能力
@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **监控统计**：Micrometer 集成、Prometheus 指标导出、L1/L2 分层命中率统计、访问链路追踪日志、Actuator 端点集成
 
 #### 开发接口
-- **注解支持**：@Cacheable / @CachePut / @CacheEvict / @Caches，支持 SpEL 表达式、条件化缓存、细粒度 L1/L2 配置、自定义 KeyGenerator
+- **注解支持**：@CacheAble / @CachePut / @CacheEvict / @Caches / @BatchCacheAble，支持 SpEL 表达式、细粒度 L1/L2 配置、自定义 KeyGenerator
 - **编程式 API**：统一 CacheManager 接口，支持复杂类型、批量操作（Pipeline 优化）、获取或加载模式、原子操作
 
 #### 配置与架构
@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **批量操作优化**：Redis Pipeline、可配置批量大小、自动分片处理
 - **异步处理**：异步消息发送、异步缓存刷新、非阻塞操作
 - **资源管理**：共享守护线程池、有界缓存（自动淘汰）、优雅关闭
-- **模块化架构**：composite-cache-core / annotation / spring-boot-starter / test 四个模块
+- **模块化架构**：annotation / core / spring-boot-starter 为发布模块，test 与 benchmark 为本地验证模块
 - **Spring Boot 自动配置**：引入依赖即用，无需 @Enable 注解，YAML / Properties 配置
 - **Actuator 集成**：/actuator/compositecache 端点，支持全局统计和单个缓存详情查询
 
@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - 修复注解参数映射问题
 - 修复 CacheManager API 调用问题
-- 添加缺失的 spring.factories
+- 补充自动装配注册（`AutoConfiguration.imports`）
 - 修复包路径引用错误
 - 修复线程池泄漏（改用共享守护线程池）
 - 修复空指针风险

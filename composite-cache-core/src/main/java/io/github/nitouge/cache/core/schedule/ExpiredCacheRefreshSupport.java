@@ -26,7 +26,7 @@ public final class ExpiredCacheRefreshSupport {
      * 获取调度器实例
      *
      * <p><b>全进程共享单例调度器</b>——池大小由【第一个】调用方的 {@code corePoolSize} 决定，
-     * 之后调用传入的 size 会被忽略（已初始化即直接返回现有实例）。
+     * 之后调用传入的size会被忽略（已初始化即直接返回现有实例）。
      *
      * @param corePoolSize 核心线程数
      * @return 调度器实例

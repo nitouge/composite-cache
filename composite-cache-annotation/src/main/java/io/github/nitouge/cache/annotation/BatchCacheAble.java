@@ -22,9 +22,9 @@ import java.lang.annotation.*;
  *
  * <p>执行流程：
  * <ol>
- *   <li>根据输入的 ID 列表批量查询缓存</li>
- *   <li>找出未命中的 ID</li>
- *   <li>只用未命中的 ID 调用方法查询数据库</li>
+ *   <li>根据输入的ID列表批量查询缓存</li>
+ *   <li>找出未命中的ID</li>
+ *   <li>只用未命中的ID调用方法查询数据库</li>
  *   <li>将查询结果批量写入缓存</li>
  *   <li>合并缓存和数据库结果，按原始顺序返回</li>
  * </ol>
@@ -44,14 +44,14 @@ public @interface BatchCacheAble {
     String cacheName();
     
     /**
-     * Key 提取器表达式（SpEL）
-     * <p>从返回的对象中提取 Key
+     * Key提取器表达式（SpEL）
+     * <p>从返回的对象中提取Key
      * 
      * <p>示例：
      * <ul>
-     *   <li>#user.id - 从 User 对象提取 id</li>
-     *   <li>#product.productId - 从 Product 对象提取 productId</li>
-     *   <li>#order.orderId - 从 Order 对象提取 orderId</li>
+     *   <li>#user.id - 从User对象提取 id</li>
+     *   <li>#product.productId - 从Product对象提取productId</li>
+     *   <li>#order.orderId - 从Order对象提取orderId</li>
      * </ul>
      *
      * @return SpEL 表达式
@@ -59,7 +59,7 @@ public @interface BatchCacheAble {
     String keyExtractor();
     
     /**
-     * 输入参数名称（用于获取查询的 ID 列表）
+     * 输入参数名称（用于获取查询的ID列表）
      * <p>默认为空，表示使用第一个参数
      * 
      * @return 参数名称
@@ -67,9 +67,9 @@ public @interface BatchCacheAble {
     String inputParam() default "";
     
     /**
-     * 是否返回 null 值的 Key
-     * <p>true：返回所有 Key（包括值为 null 的）
-     * <p>false：只返回有值的 Key
+     * 是否返回null值的Key
+     * <p>true：返回所有Key（包括值为null的）
+     * <p>false：只返回有值的Key
      * 
      * @return 默认 false
      */
@@ -95,14 +95,14 @@ public @interface BatchCacheAble {
     /**
      * 一级缓存配置
      * 
-     * @return L1 缓存配置
+     * @return L1缓存配置
      */
     Cache_L1 cacheL1() default @Cache_L1;
 
     /**
      * 二级缓存配置
      *
-     * @return L2 缓存配置
+     * @return L2缓存配置
      */
     Cache_L2 cacheL2() default @Cache_L2;
 }

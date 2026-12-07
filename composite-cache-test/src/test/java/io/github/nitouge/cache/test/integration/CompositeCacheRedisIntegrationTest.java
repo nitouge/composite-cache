@@ -35,12 +35,12 @@ import java.util.function.Function;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 组合缓存对<b>真实 Redis（Testcontainers）</b>的端到端集成测试——覆盖单元测试用 mock RBucket 无法验证的 L2 真实行为：
- * L1+L2 回源/命中、空值防穿透、删除重载、批量只回源未命中、跨实例共享 L2、LOCK 单飞（防击穿）、
- * TTL 抖动（防雪崩）、布隆前置拦截（防穿透增强）。
+ * 组合缓存对<b>真实 Redis（Testcontainers）</b>的端到端集成测试——覆盖单元测试用mock RBucket无法验证的L2真实行为：
+ * L1+L2回源/命中、空值防穿透、删除重载、批量只回源未命中、跨实例共享L2、LOCK单飞（防击穿）、
+ * TTL抖动（防雪崩）、布隆前置拦截（防穿透增强）。
  *
- * <p><b>需要 Docker</b>：用 {@code @Testcontainers(disabledWithoutDocker = true)}，无 Docker 时整类自动跳过、不影响构建。
- * 父 pom 默认 {@code skipTests=true}，本类仅在 {@code -DskipTests=false} 且有 Docker 时运行。
+ * <p><b>需要 Docker</b>：用 {@code @Testcontainers(disabledWithoutDocker = true)}，无Docker时整类自动跳过、不影响构建。
+ * 父pom默认 {@code skipTests=true}，本类仅在 {@code -DskipTests=false} 且有Docker时运行。
  *
  */
 @Testcontainers(disabledWithoutDocker = true)
@@ -154,17 +154,17 @@ public class CompositeCacheRedisIntegrationTest {
         Map<String, String> res = t.batchGetOrLoad("b", Arrays.asList("k1", "k2", "k3"), loader);
 
         assertThat(res).containsEntry("k1", "v1").containsKeys("k2", "k3");
-        // 只对未命中的 k2/k3 回源
+        // 只对未命中的k2/k3回源
         assertThat(requestedToLoad).containsExactlyInAnyOrder("k2", "k3");
     }
 
     @Test
     void l2_isSharedAcrossInstances() {
-        // 实例 1 写入（L1 + L2/Redis）
+        // 实例1写入（L1 + L2/Redis）
         DefaultCacheTemplate t1 = newTemplate(new CacheConfig());
         t1.getOrLoad("s", "k", () -> "fromDb");
 
-        // 实例 2：独立 L1，共享同一 Redis L2 —— 应从 L2 命中，不触发回源
+        // 实例2：独立L1，共享同一Redis L2 —— 应从L2命中，不触发回源
         DefaultCacheTemplate t2 = newTemplate(new CacheConfig());
         String v = t2.getOrLoad("s", "k", () -> {
             throw new AssertionError("should hit L2, not load from source");
@@ -199,14 +199,14 @@ public class CompositeCacheRedisIntegrationTest {
         } finally {
             pool.shutdown();
         }
-        // 击穿保护：N 个并发请求只回源一次
+        // 击穿保护：N个并发请求只回源一次
         assertThat(calls.get()).isEqualTo(1);
     }
 
     @Test
     void ttlJitter_spreadsExpiryToAvoidAvalanche() {
         CacheConfig cfg = new CacheConfig();
-        cfg.getRedis().setTtlJitterRatio(0.2); // 基础 L2 TTL=300s（defaultSetting），抖动上浮 [0,20%]
+        cfg.getRedis().setTtlJitterRatio(0.2); // 基础L2 TTL=300s（defaultSetting），抖动上浮 [0,20%]
         DefaultCacheTemplate t = newTemplate(cfg);
 
         for (int i = 0; i < 20; i++) {
@@ -221,7 +221,7 @@ public class CompositeCacheRedisIntegrationTest {
                 ttls.add(ttl);
             }
         }
-        // 抖动后各 key 的实际 TTL 被打散（不再完全相同），避免集体同时过期
+        // 抖动后各key的实际TTL被打散（不再完全相同），避免集体同时过期
         assertThat(ttls.size()).isGreaterThan(1);
     }
 
@@ -230,7 +230,7 @@ public class CompositeCacheRedisIntegrationTest {
         CompositeCacheManager mgr = newManager(new CacheConfig());
         GuavaCacheBloomFilter bloom = new GuavaCacheBloomFilter(1000, 0.01);
         bloom.register("bf", 1000, 0.01);
-        bloom.put("bf", "known"); // 仅预热 "known"
+        bloom.put("bf", "known"); // 仅预热"known"
         mgr.setBloomFilter(bloom);
         DefaultCacheTemplate t = new DefaultCacheTemplate(mgr);
 
@@ -240,11 +240,11 @@ public class CompositeCacheRedisIntegrationTest {
             return "loaded";
         };
 
-        // 未预热的 key 被布隆"一定不存在"拦截，不回源
+        // 未预热的key被布隆"一定不存在"拦截，不回源
         assertThat((String) t.getOrLoad("bf", "unknown", loader)).isNull();
         assertThat(calls.get()).isEqualTo(0);
 
-        // 已预热的 key 正常回源
+        // 已预热的key正常回源
         assertThat((String) t.getOrLoad("bf", "known", loader)).isEqualTo("loaded");
         assertThat(calls.get()).isEqualTo(1);
     }

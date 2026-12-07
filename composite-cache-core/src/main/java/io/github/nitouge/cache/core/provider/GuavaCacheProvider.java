@@ -15,9 +15,9 @@ import io.github.nitouge.cache.core.support.expire.DefaultCacheExpiredListener;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Guava 缓存提供者
+ * Guava缓存提供者
  *
- * <p>负责创建和配置 Guava 缓存实例，与 {@link CaffeineCacheProvider} 行为对等。
+ * <p>负责创建和配置Guava缓存实例，与 {@link CaffeineCacheProvider} 行为对等。
  *
  */
 @Slf4j
@@ -88,13 +88,13 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
     }
 
     /**
-     * 构建原生 Guava 缓存对象
+     * 构建原生Guava缓存对象
      *
      * @param cacheName      缓存名称
-     * @param l1CacheSetting L1 缓存配置
-     * @param cacheLoader    缓存加载器（可为 null，为 null 时为手动缓存）
+     * @param l1CacheSetting L1缓存配置
+     * @param cacheLoader    缓存加载器（可为null，为null时为手动缓存）
      * @param listener       过期监听器
-     * @return Guava 缓存实例
+     * @return Guava缓存实例
      */
     @SuppressWarnings("unchecked")
     protected com.google.common.cache.Cache<Object, Object> buildGuavaCache(
@@ -108,7 +108,7 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
                 .initialCapacity(l1CacheSetting.getInitialCapacity())
                 .maximumSize(l1CacheSetting.getMaximumSize());
 
-        // 启用统计，便于 refreshAllExpiredCache 等日志输出
+        // 启用统计，便于refreshAllExpiredCache等日志输出
         cacheBuilder.recordStats();
 
         // 配置过期策略
@@ -117,7 +117,12 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
         // 配置移除监听器
         if (listener != null) {
             cacheBuilder.removalListener(notification ->
-                    listener.onExpired(notification.getKey(), notification.getValue(), notification.getCause().name()));
+                    listener.onExpired(
+                            notification.getKey(),
+                            notification.getValue(),
+                            notification.getCause().name()
+                    )
+            );
         }
 
         // 构建缓存实例
@@ -129,8 +134,8 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
             return cacheBuilder.build(new CacheLoader<Object, Object>() {
                 @Override
                 public Object load(Object key) {
-                    // Guava 不允许 load 返回 null；当 cacheLoader.load 返回 null 时
-                    // Guava 会抛出 InvalidCacheLoadException，由 GuavaCache 统一捕获按未命中处理
+                    // Guava不允许load返回null；当cacheLoader.load返回null时
+                    // Guava会抛出InvalidCacheLoadException，由GuavaCache统一捕获按未命中处理
                     return cacheLoader.load(key);
                 }
             });

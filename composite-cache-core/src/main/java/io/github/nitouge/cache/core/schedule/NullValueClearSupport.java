@@ -8,9 +8,9 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadPoolExecutor;
 
 /**
- * NullValue 缓存清理调度器支持类
+ * NullValue缓存清理调度器支持类
  *
- * <p>提供单例的 ScheduledExecutorService 用于定期清理 NullValue 缓存。
+ * <p>提供单例的ScheduledExecutorService用于定期清理NullValue缓存。
  *
  */
 @Slf4j
@@ -18,7 +18,7 @@ public final class NullValueClearSupport {
 
     private static volatile ScheduledExecutorService scheduler;
 
-    private static final int DEFAULT_CORE_POOL_SIZE = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
+    private static final int DEFAULT_CORE_POOL_SIZE = Math.max(2, Runtime.getRuntime().availableProcessors() / 4);
 
     private NullValueClearSupport() {
         throw new UnsupportedOperationException("Utility class cannot be instantiated");

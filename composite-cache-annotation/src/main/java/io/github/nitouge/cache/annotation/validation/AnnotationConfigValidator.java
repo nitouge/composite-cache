@@ -18,7 +18,7 @@ public class AnnotationConfigValidator {
     }
     
     /**
-     * 验证 @CacheAble 注解
+     * 验证@CacheAble注解
      */
     public static void validate(CacheAble annotation, String methodSignature) {
         // 验证缓存名称
@@ -26,18 +26,18 @@ public class AnnotationConfigValidator {
             throw AnnotationExceptionFactory.cacheNameEmpty("@CacheAble", methodSignature);
         }
         
-        // 验证 Key 表达式
+        // 验证Key表达式
         if (!StringUtils.hasText(annotation.keyExpr())) {
             throw AnnotationExceptionFactory.keyExprEmpty("@CacheAble", methodSignature);
         }
         
-        // 验证 L1 配置
+        // 验证L1配置
         Cache_L1 l1Config = annotation.cacheL1();
         if (l1Config != null) {
             validateL1Config(l1Config, "@CacheAble", methodSignature);
         }
 
-        // 验证 L2 配置
+        // 验证L2配置
         Cache_L2 l2Config = annotation.cacheL2();
         if (l2Config != null) {
             validateL2Config(l2Config, "@CacheAble", methodSignature);
@@ -45,7 +45,7 @@ public class AnnotationConfigValidator {
     }
     
     /**
-     * 验证 @CachePut 注解
+     * 验证@CachePut注解
      */
     public static void validate(CachePut annotation, String methodSignature) {
         if (!StringUtils.hasText(annotation.cacheName())) {
@@ -58,14 +58,14 @@ public class AnnotationConfigValidator {
     }
     
     /**
-     * 验证 @CacheEvict 注解
+     * 验证@CacheEvict注解
      */
     public static void validate(CacheEvict annotation, String methodSignature) {
         if (!StringUtils.hasText(annotation.cacheName())) {
             throw AnnotationExceptionFactory.cacheNameEmpty("@CacheEvict", methodSignature);
         }
         
-        // 如果不是 removeAll，则必须有 keyExpr
+        // 如果不是removeAll，则必须有keyExpr
         if (!annotation.removeAll() && !StringUtils.hasText(annotation.keyExpr())) {
             throw new CacheAnnotationException(
                 "@CacheEvict", 
@@ -76,7 +76,7 @@ public class AnnotationConfigValidator {
     }
     
     /**
-     * 验证 @BatchCacheAble 注解
+     * 验证@BatchCacheAble注解
      */
     public static void validate(BatchCacheAble annotation, String methodSignature) {
         if (!StringUtils.hasText(annotation.cacheName())) {
@@ -91,13 +91,13 @@ public class AnnotationConfigValidator {
             );
         }
         
-        // 验证 L1 配置
+        // 验证L1配置
         Cache_L1 l1Config = annotation.cacheL1();
         if (l1Config != null) {
             validateL1Config(l1Config, "@BatchCacheAble", methodSignature);
         }
 
-        // 验证 L2 配置
+        // 验证L2配置
         Cache_L2 l2Config = annotation.cacheL2();
         if (l2Config != null) {
             validateL2Config(l2Config, "@BatchCacheAble", methodSignature);
@@ -105,7 +105,7 @@ public class AnnotationConfigValidator {
     }
 
     /**
-     * 验证 L1 配置
+     * 验证L1配置
      */
     private static void validateL1Config(Cache_L1 config, String annotationType, String methodSignature) {
         if (config.TTL() < 0) {
@@ -140,7 +140,7 @@ public class AnnotationConfigValidator {
     }
     
     /**
-     * 验证 L2 配置
+     * 验证L2配置
      */
     private static void validateL2Config(Cache_L2 config, String annotationType, String methodSignature) {
         // TTL 验证：
@@ -157,10 +157,10 @@ public class AnnotationConfigValidator {
             );
         }
 
-        // 验证逻辑过期物理 TTL 倍数
+        // 验证逻辑过期物理TTL倍数
         // -1: 使用全局配置（默认）
-        // 0: 不设置物理 TTL
-        // >= 1: 设置物理 TTL = 逻辑 TTL × factor
+        // 0: 不设置物理TTL
+        // >= 1: 设置物理TTL = 逻辑TTL × factor
         if (config.logicalExpirePhysicalTtlFactor() < -1) {
             throw AnnotationExceptionFactory.invalidConfig(
                 annotationType,

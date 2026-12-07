@@ -8,7 +8,7 @@ import java.util.Map;
  * MDC (Mapped Diagnostic Context) 工具类。
  * <p>
  * 主要用于在异步执行场景（如线程池、CompletableFuture）中安全地传递和恢复日志上下文，
- * 防止因线程复用导致的 MDC 污染或丢失。
+ * 防止因线程复用导致的MDC污染或丢失。
  * </p>
  *
  * <pre>{@code
@@ -31,10 +31,10 @@ public final class MdcUtils {
     }
 
     /**
-     * 在执行异步任务前调用，将指定的 MDC 上下文设置到当前线程。
+     * 在执行异步任务前调用，将指定的MDC上下文设置到当前线程。
      * <p>
-     * 注意：必须在 finally 块中配合 {@link #afterExecution(Map)} 使用，
-     * 否则会导致线程池中的 MDC 上下文泄漏。
+     * 注意：必须在finally块中配合 {@link #afterExecution(Map)} 使用，
+     * 否则会导致线程池中的MDC上下文泄漏。
      * </p>
      *
      * @param newMdcContext 需要传递的 MDC 上下文快照（可为 null，表示清空当前上下文）
@@ -54,9 +54,9 @@ public final class MdcUtils {
     }
 
     /**
-     * 在执行异步任务后调用，恢复当前线程之前的 MDC 上下文。
+     * 在执行异步任务后调用，恢复当前线程之前的MDC上下文。
      * <p>
-     * 此方法应在 finally 块中调用，确保即使业务抛出异常也能正确恢复上下文。
+     * 此方法应在finally块中调用，确保即使业务抛出异常也能正确恢复上下文。
      * </p>
      *
      * @param oldMdcContext 由 {@link #beforeExecution(Map)} 返回的旧上下文快照

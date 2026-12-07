@@ -9,7 +9,7 @@ import java.io.Serializable;
  * 逻辑过期包装器。
  *
  * <p>用于 {@link io.github.nitouge.cache.core.consts.enums.RedisLoadStrategyEnum#LOGICAL_EXPIRE} 策略：
- * 真实数据外包一层逻辑过期时间，Redis 物理上不（或很晚）过期。读到逻辑过期的值时返回旧值并触发异步刷新，
+ * 真实数据外包一层逻辑过期时间，Redis物理上不（或很晚）过期。读到逻辑过期的值时返回旧值并触发异步刷新，
  * 从而"永不阻塞、永不击穿"。
  *
  */
@@ -20,7 +20,7 @@ public class LogicalExpireWrapper implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 实际存储的值（可能是业务对象，也可能是 NullValueWrapper）
+     * 实际存储的值（可能是业务对象，也可能是NullValueWrapper）
      */
     private Object data;
 

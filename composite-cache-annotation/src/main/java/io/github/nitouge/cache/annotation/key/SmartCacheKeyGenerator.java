@@ -10,11 +10,11 @@ import java.util.Collection;
 import java.util.Map;
 
 /**
- * 智能缓存 Key 生成器
+ * 智能缓存Key生成器
  *
  * <p>在 {@link CustomCacheKeyGenerator} 的基础上增强，支持更多特性：
  * <ul>
- *   <li>自动处理大对象（超过阈值使用 MD5）</li>
+ *   <li>自动处理大对象（超过阈值使用MD5）</li>
  *   <li>支持嵌套对象</li>
  *   <li>支持循环引用检测</li>
  *   <li>更好的性能优化</li>
@@ -28,16 +28,16 @@ import java.util.Map;
  *
  * <h3>使用场景</h3>
  * <ul>
- *   <li>参数对象较大时，自动使用 MD5 压缩</li>
+ *   <li>参数对象较大时，自动使用MD5压缩</li>
  *   <li>需要处理复杂嵌套对象</li>
- *   <li>需要避免 Key 过长</li>
+ *   <li>需要避免Key过长</li>
  * </ul>
  * 
  * <h3>使用示例</h3>
  * <pre>{@code
  * @Bean
  * public CacheKeyGenerator smartCacheKeyGenerator() {
- *     return new SmartCacheKeyGenerator(200); // 超过 200 字符使用 MD5
+ *     return new SmartCacheKeyGenerator(200); // 超过200字符使用MD5
  * }
  * }</pre>
  *
@@ -45,7 +45,7 @@ import java.util.Map;
 public class SmartCacheKeyGenerator implements CacheKeyGenerator {
 
     /**
-     * Key 长度阈值，超过此长度使用 MD5
+     * Key长度阈值，超过此长度使用MD5
      */
     private final int keyLengthThreshold;
 
@@ -57,7 +57,7 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     /**
      * 默认构造函数
      *
-     * <p>使用默认阈值：200 字符
+     * <p>使用默认阈值：200字符
      */
     public SmartCacheKeyGenerator() {
         this(200, 5);
@@ -66,7 +66,7 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     /**
      * 自定义构造函数
      *
-     * @param keyLengthThreshold Key 长度阈值
+     * @param keyLengthThreshold Key长度阈值
      * @param maxNestingDepth 最大嵌套深度
      */
     public SmartCacheKeyGenerator(int keyLengthThreshold, int maxNestingDepth) {
@@ -99,7 +99,7 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
             appendParam(paramsStr, params[i], 0);
         }
         
-        // 如果参数字符串过长，使用 MD5
+        // 如果参数字符串过长，使用MD5
         String paramsString = paramsStr.toString();
         if (paramsString.length() > keyLengthThreshold) {
             String md5 = DigestUtils.md5DigestAsHex(paramsString.getBytes(StandardCharsets.UTF_8));
@@ -112,14 +112,14 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     }
 
     /**
-     * 简化版生成方法（用于 keyExpr SpEL 解析后的 key）。
+     * 简化版生成方法（用于keyExpr SpEL解析后的key）。
      *
-     * <p>修复（A2-2）：原先未覆盖本方法，导致 strategy=SMART 在 keyExpr 路径下退化为接口默认实现
-     * （原样返回），"智能压缩"从不生效。此处对齐 SMART 语义：
+     * <p>原先未覆盖本方法，导致strategy=SMART在keyExpr路径下退化为接口默认实现
+     * （原样返回），"智能压缩"从不生效。此处对齐SMART语义：
      * <ul>
      *   <li>{@code null} → {@link DefaultKey#EMPTY}；</li>
-     *   <li>简单值（基本类型/包装/字符串）→ 原样返回（保证 keyExpr 生成的 key 与编程式业务 key 对齐）；</li>
-     *   <li>复杂值（数组/集合/Map/对象）→ 受嵌套深度与元素数约束地紧凑化，超过阈值则 MD5。</li>
+     *   <li>简单值（基本类型/包装/字符串）→ 原样返回（保证keyExpr生成的key与编程式业务key对齐）；</li>
+     *   <li>复杂值（数组/集合/Map/对象）→ 受嵌套深度与元素数约束地紧凑化，超过阈值则MD5。</li>
      * </ul>
      */
     @Override
@@ -127,11 +127,11 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
         if (keyValue == null) {
             return DefaultKey.EMPTY;
         }
-        // 简单值原样返回，保持与编程式/批量使用的业务 key 一致
+        // 简单值原样返回，保持与编程式/批量使用的业务key一致
         if (keyValue instanceof String || isPrimitiveOrWrapper(keyValue)) {
             return keyValue;
         }
-        // 复杂值：紧凑表示，过长则 MD5（与多参版本一致的压缩策略）
+        // 复杂值：紧凑表示，过长则MD5（与多参版本一致的压缩策略）
         StringBuilder sb = new StringBuilder();
         appendParam(sb, keyValue, 0);
         String s = sb.toString();
@@ -142,9 +142,9 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     }
 
     /**
-     * 添加参数到 Key
+     * 添加参数到Key
      *
-     * @param key Key 构建器
+     * @param key Key构建器
      * @param param 参数
      * @param depth 当前嵌套深度
      */
@@ -168,10 +168,10 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
         } else if (param instanceof Map) {
             appendMap(key, (Map<?, ?>) param, depth);
         } else {
-            // 复杂对象，使用 toString
+            // 复杂对象，使用toString
             String str = param.toString();
             if (str.length() > 100) {
-                // 如果 toString 过长，只取前 100 个字符
+                // 如果toString过长，只取前100个字符
                 key.append(str, 0, 100).append("...");
             } else {
                 key.append(str);
@@ -180,12 +180,12 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     }
     
     /**
-     * 添加数组到 Key
+     * 添加数组到Key
      */
     private void appendArray(StringBuilder key, Object array, int depth) {
         key.append("[");
         int length = Array.getLength(array);
-        int maxElements = Math.min(length, 10); // 最多显示 10 个元素
+        int maxElements = Math.min(length, 10); // 最多显示10个元素
         
         for (int i = 0; i < maxElements; i++) {
             if (i > 0) {
@@ -202,12 +202,12 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     }
     
     /**
-     * 添加集合到 Key
+     * 添加集合到Key
      */
     private void appendCollection(StringBuilder key, Collection<?> collection, int depth) {
         key.append("[");
         int i = 0;
-        int maxElements = 10; // 最多显示 10 个元素
+        int maxElements = 10; // 最多显示10个元素
         
         for (Object element : collection) {
             if (i >= maxElements) {
@@ -224,12 +224,12 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
     }
     
     /**
-     * 添加 Map 到 Key
+     * 添加Map到Key
      */
     private void appendMap(StringBuilder key, Map<?, ?> map, int depth) {
         key.append("{");
         int i = 0;
-        int maxElements = 10; // 最多显示 10 个元素
+        int maxElements = 10; // 最多显示10个元素
         
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             if (i >= maxElements) {

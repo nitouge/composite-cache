@@ -28,7 +28,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * CompositeCache 的单元测试
+ * CompositeCache的单元测试
  *
  */
 @ExtendWith(MockitoExtension.class)
@@ -87,13 +87,13 @@ public class CompositeCacheTest {
 
     @Test
     public void get_whenL1HasNullValuePlaceholder_shortCircuitsAndDoesNotQueryL2() {
-        // L1 命中"空值占位"（NullValue）：get 解包后为 null，但 isExists=true 表示 key 确实存在
+        // L1命中"空值占位"（NullValue）：get解包后为null，但isExists=true表示key确实存在
         String key = "k";
         when(l1Cache.isExists(key)).thenReturn(true);
 
         Object result = compositeCache.get(key);
 
-        // 返回 null（命中空值），且不穿透到 L2（防穿透在 L1 这一级生效）
+        // 返回null（命中空值），且不穿透到L2（防穿透在L1这一级生效）
         assertThat(result).isNull();
         verify(l2Cache, never()).get(any());
         verify(l2Cache, never()).isExists(any());
@@ -120,7 +120,7 @@ public class CompositeCacheTest {
     public void get_whenLoadingCache_shouldDelegateToL1() {
         // 准备
         when(l1Cache.isLoadingCache()).thenReturn(true);
-        // LoadingCache 模式下，CompositeCache 构造函数会调用 l1Cache.getCacheLoader().setL2Cache(...)
+        // LoadingCache模式下，CompositeCache构造函数会调用l1Cache.getCacheLoader().setL2Cache(...)
         when(l1Cache.getCacheLoader()).thenReturn(mock(io.github.nitouge.cache.core.spi.CacheLoader.class));
         compositeCache = new CompositeCache("testCache", cacheConfig, l1Cache, l2Cache);
         String key = "key1";
@@ -165,7 +165,7 @@ public class CompositeCacheTest {
         verify(l2Cache, times(1)).put(key, value);
         verify(l1Cache, times(1)).put(key, value);
 
-        // 验证顺序：先 L2 后 L1
+        // 验证顺序：先L2后L1
         org.mockito.InOrder inOrder = inOrder(l2Cache, l1Cache);
         inOrder.verify(l2Cache).put(key, value);
         inOrder.verify(l1Cache).put(key, value);
@@ -183,7 +183,7 @@ public class CompositeCacheTest {
         verify(l2Cache, times(1)).evict(key);
         verify(l1Cache, times(1)).evict(key);
 
-        // 验证顺序：先 L2 后 L1
+        // 验证顺序：先L2后L1
         org.mockito.InOrder inOrder = inOrder(l2Cache, l1Cache);
         inOrder.verify(l2Cache).evict(key);
         inOrder.verify(l1Cache).evict(key);
@@ -198,7 +198,7 @@ public class CompositeCacheTest {
         verify(l2Cache, times(1)).clear();
         verify(l1Cache, times(1)).clear();
 
-        // 验证顺序：先 L2 后 L1
+        // 验证顺序：先L2后L1
         org.mockito.InOrder inOrder = inOrder(l2Cache, l1Cache);
         inOrder.verify(l2Cache).clear();
         inOrder.verify(l1Cache).clear();
@@ -321,7 +321,7 @@ public class CompositeCacheTest {
         verify(l1Cache, times(1)).batchPut(dataMap);
         verify(l2Cache, times(1)).batchPut(dataMap);
 
-        // 顺序：先 L2 再 L1（与单条 put 一致）
+        // 顺序：先L2再L1（与单条put一致）
         org.mockito.InOrder inOrder = inOrder(l2Cache, l1Cache);
         inOrder.verify(l2Cache).batchPut(dataMap);
         inOrder.verify(l1Cache).batchPut(dataMap);
@@ -345,19 +345,19 @@ public class CompositeCacheTest {
         verify(l1Cache, times(1)).batchEvict(keyMap);
         verify(l2Cache, times(1)).batchEvict(keyMap);
 
-        // 顺序：先 L2 再 L1（与单条 evict 一致，避免删 L1 后并发读把 L2 旧数据回填到 L1）
+        // 顺序：先L2再L1（与单条evict 一致，避免删L1后并发读把L2旧数据回填到L1）
         org.mockito.InOrder inOrder = inOrder(l2Cache, l1Cache);
         inOrder.verify(l2Cache).batchEvict(keyMap);
         inOrder.verify(l1Cache).batchEvict(keyMap);
     }
 
     /**
-     * A1-9 补充：批量级联/回源只对"L1 与 L2 都未命中"的 key 调用 loader，并按原 key 集合返回。
+     * 批量级联/回源只对"L1与L2都未命中"的key调用loader，并按原key集合返回。
      */
     @Test
     @SuppressWarnings("unchecked")
     public void batchGetOrLoad_whenPartialHit_shouldLoadOnlyMissedKeys() {
-        // 用真实 CacheConfig（mock 的 getRedis() 返回 null 会在 batchPut 回填时 NPE）
+        // 用真实CacheConfig（mock的getRedis()返回null会在batchPut回填时NPE）
         CompositeCache cache = new CompositeCache("testCache", new CacheConfig(), l1Cache, l2Cache);
 
         Map<Object, Object> l1Hit = new HashMap<>();
@@ -387,10 +387,10 @@ public class CompositeCacheTest {
                 .containsEntry("a", "va")
                 .containsEntry("b", "vb")
                 .containsEntry("c", "loaded:c");
-        // 只有 a、b 都未命中的 c 需要回源
+        // 只有a、b都未命中的c需要回源
         assertThat(loadedKeys).containsExactly("c");
 
-        // L2 批量查询只拿 L1 未命中的 key（b、c）
+        // L2批量查询只拿L1未命中的key（b、c）
         @SuppressWarnings("rawtypes")
         org.mockito.ArgumentCaptor<Map> captor = org.mockito.ArgumentCaptor.forClass(Map.class);
         verify(l2Cache).batchGet(captor.capture(), eq(true));

@@ -18,7 +18,7 @@ import java.util.stream.Collectors;
 /**
  * 批量缓存操作测试服务
  * 
- * <p>演示 BatchCacheOperations 的所有方法使用
+ * <p>演示BatchCacheOperations的所有方法使用
  * 
  */
 @Slf4j
@@ -98,14 +98,14 @@ public class BatchCacheTestService {
     }
 
     /**
-     * 测试7：订单 + 商品级联加载（<b>安全版 DTO</b>）。
+     * 测试7：订单 + 商品级联加载（<b>安全版DTO</b>）。
      *
-     * <p>用 {@code batchGetOrLoadCombined} 的 assembler 组装新的 {@link OrderProductVO}，
-     * <b>不修改被缓存的 Order</b>。旧实现（{@code batchGetOrLoadWithRelated} + {@code order.setProduct(...)}）
-     * 在命中 L1 时会污染缓存且并发不安全，已从示例中删除（T1-5）。
+     * <p>用 {@code batchGetOrLoadCombined} 的assembler组装新的 {@link OrderProductVO}，
+     * <b>不修改被缓存的Order</b>。旧实现（{@code batchGetOrLoadWithRelated} + {@code order.setProduct(...)}）
+     * 在命中L1时会污染缓存且并发不安全，已从示例中删除。
      */
     public List<OrderProductVO> getOrdersWithProducts(List<Long> orderIds) {
-        log.info("=== 测试级联加载：订单 + 商品（安全版 DTO） ===");
+        log.info("=== 测试级联加载：订单 + 商品（安全版DTO） ===");
 
         return batchCacheOperations.batchGetOrLoadCombined(
             "order",
@@ -136,41 +136,41 @@ public class BatchCacheTestService {
                 );
                 return products.stream().collect(Collectors.toMap(Product::getId, p -> p));
             },
-            // assembler：组合出新 DTO（不 mutate order/product）
+            // assembler：组合出新DTO（不mutate order/product）
             (order, product) -> new OrderProductVO(order, product)
         );
     }
 
     /**
-     * 测试8.5：级联加载（<b>安全版</b>）—— 用户 + 订单，返回组合 DTO，<b>不修改被缓存对象</b>。
+     * 测试8.5：级联加载（<b>安全版</b>）—— 用户 + 订单，返回组合DTO，<b>不修改被缓存对象</b>。
      *
-     * <p>用 {@code batchGetOrLoadCombined} 的 assembler 组合出新的 {@link UserOrdersVO}，
-     * 主对象（被缓存的 User/Order）保持只读；示例中曾用 {@code batchGetOrLoadWithRelated} + setter
-     * 把关联挂到被缓存对象上（会污染 L1 缓存），该写法已删除（T1-5）。
+     * <p>用 {@code batchGetOrLoadCombined} 的assembler组合出新的 {@link UserOrdersVO}，
+     * 主对象（被缓存的User/Order）保持只读；示例中曾用 {@code batchGetOrLoadWithRelated} + setter
+     * 把关联挂到被缓存对象上（会污染L1缓存），该写法已删除。
      *
-     * <p>同时演示 {@code CacheTemplate.chunkedLoadList}：把主数据回源按片切分（此处每片 2 个，便于在日志/调试中观察分片），
+     * <p>同时演示 {@code CacheTemplate.chunkedLoadList}：把主数据回源按片切分（此处每片2个，便于在日志/调试中观察分片），
      * 避免超大 {@code IN(...)}。
      */
     public List<UserOrdersVO> getUsersWithOrdersVO(List<Long> userIds) {
-        log.info("=== 级联加载（安全版 DTO）：用户 + 订单 ===");
+        log.info("=== 级联加载（安全版DTO）：用户 + 订单 ===");
 
         return batchCacheOperations.batchGetOrLoadCombined(
                 "user",
                 userIds,
                 User::getId,
-                // 主数据加载器：批量加载用户；用 chunkedLoadList 演示 DB 分片（每片 2 个）
+                // 主数据加载器：批量加载用户；用chunkedLoadList演示DB分片（每片2个）
                 ids -> CacheTemplate.chunkedLoadList(ids, 2, chunk -> {
-                    log.info("加载用户分片（来自 DB）: {}", chunk);
+                    log.info("加载用户分片（来自DB）: {}", chunk);
                     return userService.getUsersByIds(chunk);
                 }),
-                // 关联加载器：返回 userId -> 该用户的订单列表（仅返回，绝不修改主对象 user）
+                // 关联加载器：返回userId -> 该用户的订单列表（仅返回，绝不修改主对象user）
                 users -> {
                     List<Long> uids = users.stream().map(User::getId).collect(Collectors.toList());
                     List<Order> orders = orderService.getOrdersByUserIds(uids);
-                    log.info("加载到 {} 条订单，按 userId 分组", orders.size());
+                    log.info("加载到 {} 条订单，按userId分组", orders.size());
                     return orders.stream().collect(Collectors.groupingBy(Order::getUserId));
                 },
-                // assembler：组合出新的 UserOrdersVO（不 mutate user/order）
+                // assembler：组合出新的UserOrdersVO（不mutate user/order）
                 (user, orders) -> new UserOrdersVO(user, orders == null ? java.util.Collections.emptyList() : orders));
     }
 

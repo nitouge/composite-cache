@@ -42,7 +42,7 @@ public class CompositeCacheMetricsRecorderTest {
         CacheMetricsRecorder good = mock(CacheMetricsRecorder.class);
         CompositeCacheMetricsRecorder composite = new CompositeCacheMetricsRecorder(Arrays.asList(bad, good));
 
-        // 不应抛出，且 good 仍被调用
+        // 不应抛出，且good仍被调用
         composite.recordMiss("c");
 
         verify(good, times(1)).recordMiss("c");

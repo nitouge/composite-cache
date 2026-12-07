@@ -48,7 +48,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 
 /**
- * 基于 Redisson RBucket 实现的 L2（远程）缓存。
+ * 基于Redisson RBucket实现的L2（远程）缓存。
  *
  * <h2>核心特性</h2>
  * <ul>
@@ -59,7 +59,7 @@ import java.util.function.Supplier;
  *       <li>LOGICAL_EXPIRE：逻辑过期，永不删除旧值，异步刷新，极致可用性</li>
  *     </ul>
  *   </li>
- *   <li><b>降级熔断</b>：当 Redis 故障时自动降级到直接回源，熔断器保护系统稳定性</li>
+ *   <li><b>降级熔断</b>：当Redis故障时自动降级到直接回源，熔断器保护系统稳定性</li>
  *   <li><b>TTL 抖动</b>：自动为缓存过期时间添加随机抖动，防止缓存雪崩</li>
  *   <li><b>批量操作分片</b>：批量读写自动分片，避免单批次操作过大</li>
  *   <li><b>指标记录</b>：支持命中率、异常等指标统计（可选）</li>
@@ -68,9 +68,9 @@ import java.util.function.Supplier;
  * <h2>线程安全</h2>
  * 所有公共方法均线程安全。内部使用：
  * <ul>
- *   <li>本地 Caffeine 锁缓存（有界自动淘汰）减少分布式锁竞争</li>
- *   <li>Redisson 分布式锁保证跨节点互斥</li>
- *   <li>线程安全的 Map（{@link Collections#synchronizedMap} 包装的 HashMap，允许 null 值）用于批量操作结果聚合</li>
+ *   <li>本地Caffeine锁缓存（有界自动淘汰）减少分布式锁竞争</li>
+ *   <li>Redisson分布式锁保证跨节点互斥</li>
+ *   <li>线程安全的Map（{@link Collections#synchronizedMap} 包装的HashMap，允许null值）用于批量操作结果聚合</li>
  * </ul>
  *
  * @see RedisLoadStrategyEnum
@@ -90,38 +90,38 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     /** 逻辑过期首次加载锁的租期上限（秒） */
     private static final int LOGICAL_FIRST_LOAD_TIMEOUT_SECONDS = 10;
 
-    /** 健康检查探活使用的固定 key（只读，不会创建数据） */
+    /** 健康检查探活使用的固定key（只读，不会创建数据） */
     private static final String HEALTH_CHECK_KEY = "__l2_ping__";
 
     // ==================== 配置与依赖 ====================
 
-    /** Redis 配置：包含批量大小、TTL 抖动、降级开关等 */
+    /** Redis配置：包含批量大小、TTL抖动、降级开关等 */
     private final CacheConfig.RedisConfig redisConfig;
 
-    /** L2 缓存设置：过期时间、时间单位等 */
+    /** L2缓存设置：过期时间、时间单位等 */
     private final L2CacheSetting l2CacheSetting;
 
-    /** Redisson 客户端：操作 Redis 的核心入口 */
+    /** Redisson客户端：操作Redis的核心入口 */
     private final RedissonClient redissonClient;
 
     /** 回源策略：NONE / LOCK / LOGICAL_EXPIRE */
     private final RedisLoadStrategyEnum loadStrategy;
 
-    /** LOCK 策略专用分布式锁容器；非 LOCK 策略时为 null */
+    /** LOCK策略专用分布式锁容器；非LOCK策略时为null */
     private final RMap<Object, Object> distributedLockMap;
 
     // ==================== 指标与降级 ====================
 
     /**
      * 指标记录器：记录命中率、未命中、异常等。
-     * 默认 NoOp，由 CacheManager 在独立 L2 部署时注入真实实现。
+     * 默认NoOp，由CacheManager在独立L2部署时注入真实实现。
      */
     private volatile CacheMetricsRecorder metricsRecorder = NoOpCacheMetricsRecorder.INSTANCE;
 
     /**
      * 是否记录 {@code cache.load} 指标（回源耗时/成败）。
      *
-     * <p>仅 L2-only 部署时由 CacheManager 打开；作为 CompositeCache 内层 L2 时由组合层统一记录，
+     * <p>仅L2-only部署时由CacheManager打开；作为CompositeCache内层L2时由组合层统一记录，
      * 这里保持关闭，避免同一次回源被计两次（C10-4）。
      */
     private volatile boolean recordLoadMetrics = false;
@@ -134,7 +134,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
 
     /**
      * 降级时的并发加载控制信号量：限制降级时直接回源的并发数，防止压垮数据源。
-     * 若 {@code degradeMaxConcurrentLoads <= 0} 则为 null（不限流）。
+     * 若 {@code degradeMaxConcurrentLoads <= 0} 则为null（不限流）。
      */
     private final Semaphore degradeSemaphore;
 
@@ -144,10 +144,11 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
      * 逻辑过期异步刷新线程池：当检测到逻辑过期的缓存时，
      * 在后台线程中异步加载新值，主线程继续返回旧值（保证可用性）。
      */
-    private static final ThreadPoolExecutor LOGICAL_REFRESH_POOL = ThreadPoolRegistry.getPool("logical_expire_refresh");
+    private static final ThreadPoolExecutor LOGICAL_REFRESH_POOL =
+            ThreadPoolRegistry.getPool("logical_expire_refresh");
 
     /**
-     * JVM 本地锁缓存（单飞锁）：在 LOCK 策略下，先竞争本地锁再竞争分布式锁，
+     * JVM本地锁缓存（单飞锁）：在LOCK策略下，先竞争本地锁再竞争分布式锁，
      * 减少分布式锁网络竞争。有界自动淘汰，防止内存泄漏。
      */
     private final Cache<Object, ReentrantLock> localLocks = Caffeine.newBuilder()
@@ -157,12 +158,12 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     // ==================== 构造 ====================
 
     /**
-     * 构造 RedissonRBucketCache 实例。
+     * 构造RedissonRBucketCache实例。
      *
-     * @param cacheName      缓存名称（用于日志、指标、key 前缀等）
-     * @param cacheConfig    缓存配置（包含 Redis 配置、降级配置等）
-     * @param cacheSetting   缓存设置（包含 L2 过期时间等）
-     * @param redissonClient Redisson 客户端实例
+     * @param cacheName      缓存名称（用于日志、指标、key前缀等）
+     * @param cacheConfig    缓存配置（包含Redis配置、降级配置等）
+     * @param cacheSetting   缓存设置（包含L2过期时间等）
+     * @param redissonClient Redisson客户端实例
      */
     public RedissonRBucketCache(String cacheName,
                                 CacheConfig cacheConfig,
@@ -173,46 +174,53 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         this.l2CacheSetting = cacheSetting.getL2CacheSetting();
         this.redissonClient = redissonClient;
 
-        // 策略解析优先级：注解级 > CacheName 级 > 全局
+        // 策略解析优先级：注解级 > CacheName级 > 全局
         this.loadStrategy = resolveLoadStrategy(l2CacheSetting, redisConfig);
 
-        // LOCK 策略需要分布式锁容器，其他策略不需要
+        // LOCK策略需要分布式锁容器，其他策略不需要
         this.distributedLockMap = (this.loadStrategy == RedisLoadStrategyEnum.LOCK)
                 ? redissonClient.getMap(cacheName) : null;
 
         // 初始化降级熔断器
         this.degradeEnabled = redisConfig.isDegradeEnabled();
         this.breaker = new L2CircuitBreaker(degradeEnabled,
-                redisConfig.getDegradeFailureThreshold(), redisConfig.getDegradeOpenMillis());
+                redisConfig.getDegradeFailureThreshold(),
+                redisConfig.getDegradeOpenMillis()
+        );
 
-        // 初始化降级并发控制信号量（若配置值 <= 0 则不限流）
+        // 初始化降级并发控制信号量（若配置值<= 0则不限流）
         int maxLoads = redisConfig.getDegradeMaxConcurrentLoads();
         this.degradeSemaphore = (degradeEnabled && maxLoads > 0) ? new Semaphore(maxLoads) : null;
 
         log.info("[RedissonRBucketCache] init, cacheName={}, loadStrategy={}, degradeEnabled={}",
-                cacheName, loadStrategy, degradeEnabled);
+                cacheName,
+                loadStrategy,
+                degradeEnabled
+        );
     }
 
     /**
-     * 解析回源策略（优先级：注解级 > CacheName 级 > 全局）
+     * 解析回源策略（优先级：注解级 > CacheName级 > 全局）
      */
     private RedisLoadStrategyEnum resolveLoadStrategy(L2CacheSetting l2Setting, CacheConfig.RedisConfig redisConfig) {
         // 1. 优先使用注解级配置
-        if (l2Setting != null && l2Setting.getLoadStrategy() != null
+        if (l2Setting != null
+                && l2Setting.getLoadStrategy() != null
                 && !l2Setting.getLoadStrategy().needResolve()) {
             return l2Setting.getLoadStrategy();
         }
 
-        // 2. 回退到 CacheName 级或全局配置
+        // 2. 回退到CacheName级或全局配置
         return redisConfig.getEffectiveLoadStrategy();
     }
 
     /**
-     * 解析逻辑过期物理 TTL 倍数（优先级：注解级 > 全局）
+     * 解析逻辑过期物理TTL倍数（优先级：注解级 > 全局）
      */
     private int resolveLogicalExpirePhysicalTtlFactor() {
         // 1. 优先使用注解级配置
-        if (l2CacheSetting != null && l2CacheSetting.getLogicalExpirePhysicalTtlFactor() != null
+        if (l2CacheSetting != null
+                && l2CacheSetting.getLogicalExpirePhysicalTtlFactor() != null
                 && l2CacheSetting.getLogicalExpirePhysicalTtlFactor() >= 0) {
             return l2CacheSetting.getLogicalExpirePhysicalTtlFactor();
         }
@@ -222,8 +230,8 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     }
 
     /**
-     * 注入指标记录器（由 CacheManager 在独立 L2 部署时调用）。
-     * 作为 CompositeCache 内层 L2 时保持 NoOp，避免与组合层重复计数。
+     * 注入指标记录器（由CacheManager在独立L2部署时调用）。
+     * 作为CompositeCache内层L2时保持NoOp，避免与组合层重复计数。
      *
      * @param metricsRecorder 指标记录器实现
      */
@@ -234,9 +242,9 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     }
 
     /**
-     * 打开/关闭 {@code cache.load} 指标（仅 L2-only 部署由 CacheManager 打开）。
+     * 打开/关闭 {@code cache.load} 指标（仅L2-only部署由CacheManager打开）。
      *
-     * @param recordLoadMetrics true 表示在 L2 自身的回源加载路径上记录 load 耗时/成败
+     * @param recordLoadMetrics true表示在L2自身的回源加载路径上记录load耗时/成败
      */
     public void setRecordLoadMetrics(boolean recordLoadMetrics) {
         this.recordLoadMetrics = recordLoadMetrics;
@@ -263,7 +271,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         };
     }
 
-    // ==================== L2Cache 元信息 ====================
+    // ==================== L2Cache元信息 ====================
 
     /**
      * 获取缓存过期时间（数值部分）。
@@ -288,7 +296,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     /**
      * 获取缓存类型标识。
      *
-     * @return 固定返回 "REDIS"
+     * @return 固定返回"REDIS"
      */
     @Override
     public String getCacheType() {
@@ -296,9 +304,9 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     }
 
     /**
-     * 获取底层 Redisson 客户端实例。
+     * 获取底层Redisson客户端实例。
      *
-     * @return RedissonClient 实例
+     * @return RedissonClient实例
      */
     @Override
     public RedissonClient getActualCache() {
@@ -306,7 +314,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     }
 
     /**
-     * 构建 Redis 缓存 key。
+     * 构建Redis缓存key。
      *
      * <p>根据配置决定是否添加缓存名前缀：
      * <ul>
@@ -314,9 +322,9 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
      *   <li>若 {@code usePrefix=false}：直接返回 {@code key}</li>
      * </ul>
      *
-     * @param key 业务 key（不能为 null 或空字符串）
-     * @return Redis 中实际存储的 key
-     * @throws IllegalArgumentException 若 key 为 null 或空
+     * @param key 业务key（不能为null或空字符串）
+     * @return Redis中实际存储的key
+     * @throws IllegalArgumentException 若key为null或空
      */
     @Override
     public String buildKey(Object key) {
@@ -333,11 +341,11 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     /**
      * 从缓存中获取值（无回源）。
      *
-     * <p>若缓存命中则返回值，未命中返回 null。
-     * 支持降级熔断：Redis 故障时返回 null 而不抛异常。
+     * <p>若缓存命中则返回值，未命中返回null。
+     * 支持降级熔断：Redis故障时返回null而不抛异常。
      *
-     * @param key 缓存 key
-     * @return 缓存值，未命中或降级时返回 null
+     * @param key 缓存key
+     * @return 缓存值，未命中或降级时返回null
      */
     @Override
     public Object get(Object key) {
@@ -350,10 +358,10 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     /**
      * 从缓存中获取值并进行类型检查。
      *
-     * @param key  缓存 key
+     * @param key  缓存key
      * @param type 期望的值类型
      * @param <T>  值类型
-     * @return 缓存值，未命中返回 null
+     * @return 缓存值，未命中返回null
      * @throws IllegalStateException 若缓存值类型与期望类型不匹配
      */
     @SuppressWarnings("unchecked")
@@ -371,24 +379,24 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     }
 
     /**
-     * 从缓存中获取值，未命中时使用 valueLoader 回源加载并写入缓存。
+     * 从缓存中获取值，未命中时使用valueLoader回源加载并写入缓存。
      *
      * <p><b>核心流程</b>：
      * <ol>
      *   <li>检查熔断器状态，若打开则直接降级回源</li>
-     *   <li>尝试从 Redis 读取值</li>
+     *   <li>尝试从Redis读取值</li>
      *   <li>命中：根据策略处理（逻辑过期检查、直接返回等）</li>
-     *   <li>未命中：根据 loadStrategy 选择回源方式（NONE / LOCK / LOGICAL_EXPIRE）</li>
+     *   <li>未命中：根据loadStrategy选择回源方式（NONE / LOCK / LOGICAL_EXPIRE）</li>
      *   <li>回源成功后写入缓存并返回</li>
      * </ol>
      *
      * <p><b>降级保护</b>：
      * <ul>
-     *   <li>Redis 连接异常时自动降级到直接回源</li>
-     *   <li>降级期间可选限流（通过 degradeSemaphore 控制并发数）</li>
+     *   <li>Redis连接异常时自动降级到直接回源</li>
+     *   <li>降级期间可选限流（通过degradeSemaphore控制并发数）</li>
      * </ul>
      *
-     * @param key         缓存 key
+     * @param key         缓存key
      * @param valueLoader 回源加载器（未命中时调用）
      * @param <T>         值类型
      * @return 缓存值或回源加载的值
@@ -397,8 +405,8 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     @SuppressWarnings("unchecked")
     @Override
     public <T> T get(Object key, Callable<T> valueLoader) {
-        // L2-only 部署（manager 打开 recordLoadMetrics）时补 cache.load 埋点；
-        // 作为 CompositeCache 内层 L2 时组合层已记录，避免重复计数（C10-4）
+        // L2-only部署（manager打开recordLoadMetrics）时补cache.load埋点；
+        // 作为CompositeCache内层L2时组合层已记录，避免重复计数
         Callable<T> loader = recordLoadMetrics ? wrapWithLoadMetrics(valueLoader) : valueLoader;
         // 熔断打开：直接降级回源
         if (degradeEnabled && !breaker.allowRequest()) {
@@ -502,12 +510,12 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     }
 
     /**
-     * 真实探活：绕过 {@code l2Read} 的降级/熔断包装，直接对 Redis 发起一次只读命令。
+     * 真实探活：绕过 {@code l2Read} 的降级/熔断包装，直接对Redis发起一次只读命令。
      *
-     * <p>用于健康检查：仅看熔断器状态无法发现"Redis 已不可达但失败次数尚未达到阈值"的情况
-     * （此时 {@code isExists} 仍会吞掉异常返回 false，健康检查会误报 UP）。
+     * <p>用于健康检查：仅看熔断器状态无法发现"Redis已不可达但失败次数尚未达到阈值"的情况
+     * （此时 {@code isExists} 仍会吞掉异常返回false，健康检查会误报UP）。
      *
-     * @return {@code true} 表示 Redis 可正常应答（key 是否存在不重要）；{@code false} 表示访问失败
+     * @return {@code true} 表示Redis可正常应答（key是否存在不重要）；{@code false} 表示访问失败
      */
     public boolean ping() {
         try {
@@ -552,10 +560,16 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
             if (isLogicalExpire() && raw instanceof LogicalExpireWrapper) {
                 LogicalExpireWrapper wrapper = (LogicalExpireWrapper) raw;
                 if (!wrapper.isExpired()) {
-                    log.debug("[RedissonRBucketCache] logical-expire hit (fresh), cacheName={}, key={}", getCacheName(), cacheKey);
+                    log.debug("[RedissonRBucketCache] logical-expire hit (fresh), cacheName={}, key={}",
+                            getCacheName(),
+                            cacheKey
+                    );
                     return (T) fromCacheValue(wrapper.getData());
                 }
-                log.debug("[RedissonRBucketCache] logical-expire stale, async refresh, cacheName={}, key={}", getCacheName(), cacheKey);
+                log.debug("[RedissonRBucketCache] logical-expire stale, async refresh, cacheName={}, key={}",
+                        getCacheName(),
+                        cacheKey
+                );
                 triggerAsyncRefresh(key, cacheKey, valueLoader);
                 return (T) fromCacheValue(wrapper.getData());
             }
@@ -567,7 +581,10 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         // 未命中
         metricsRecorder.recordMiss(getCacheName());
         if (valueLoader == null || !hasEffectiveLoader(valueLoader)) {
-            log.debug("[RedissonRBucketCache] get(key,callable) no effective loader, cacheName={}, key={}", getCacheName(), cacheKey);
+            log.debug("[RedissonRBucketCache] get(key,callable) no effective loader, cacheName={}, key={}",
+                    getCacheName(),
+                    cacheKey
+            );
             return null;
         }
 
@@ -662,10 +679,10 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
      * <p><b>锁参数语义（有意为之，非缺陷）</b>：
      * <ul>
      *   <li>{@code waitTime = 0}：不等待锁——拿不到锁的线程直接读取当前值返回，避免冷启动时把大量请求
-     *       阻塞在锁上；代价是并发首访可能短时间读到 null 并各自回源一次（可接受：逻辑过期路径本身
+     *       阻塞在锁上；代价是并发首访可能短时间读到null并各自回源一次（可接受：逻辑过期路径本身
      *       以可用性优先，且其后由异步刷新单飞收敛）。</li>
-     *   <li>{@code leaseTime = }{@link #LOGICAL_FIRST_LOAD_TIMEOUT_SECONDS} 秒（默认 10s）：锁的租期上限，
-     *       防止持锁线程异常退出后死锁；若单次回源耗时可能超过 10s（如慢查询），锁会提前释放并可能
+     *   <li>{@code leaseTime = }{@link #LOGICAL_FIRST_LOAD_TIMEOUT_SECONDS} 秒（默认10s）：锁的租期上限，
+     *       防止持锁线程异常退出后死锁；若单次回源耗时可能超过10s（如慢查询），锁会提前释放并可能
      *       出现第二个线程重复回源一次。需要更长的慢回源场景，请改用 {@code LOCK} 策略（其等待/租期
      *       由 {@code redisConfig.isTryLock()} 等配置控制）。</li>
      * </ul>
@@ -785,8 +802,8 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
             return Collections.emptyMap();
         }
 
-        // 允许 null 值的线程安全 Map：NullValue（防穿透空值）命中时需 put(key, null)，
-        // 而 ConcurrentHashMap 不允许 null value（会抛 NPE，使空值命中被静默丢弃、退化为缓存穿透）。
+        // 允许null值的线程安全Map：NullValue（防穿透空值）命中时需put(key, null)，
+        // 而ConcurrentHashMap不允许null value会抛NPE，使空值命中被静默丢弃、退化为缓存穿透）。
         Map<K, V> hitMap = Collections.synchronizedMap(new HashMap<>());
         List<List<K>> partitions = Lists.partition(new ArrayList<>(keyMap.keySet()), redisConfig.getBatchSize());
 
@@ -803,8 +820,8 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
                     if (value == null) {
                         return;
                     }
-                    // 单个 key 的回调异常不能污染其余 key（回调在 Netty 完成线程执行，
-                    // 异常若外抛既不会被 l2Read 捕获，也会导致该 key 静默丢失）
+                    // 单个key的回调异常不能污染其余key（回调在Netty完成线程执行，
+                    // 异常若外抛既不会被l2Read捕获，也会导致该key静默丢失）
                     try {
                         Object actual = unwrap(value);
                         V wrapped = (V) fromCacheValue(actual);
@@ -877,7 +894,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
                 String cacheKey = buildKey(entry.getValue());
                 RFuture<Object> async = batch.getBucket(cacheKey).getAndDeleteAsync();
                 async.whenComplete(new MdcBiConsumerWrapper<>((value, exception) -> {
-                    // 单个 key 的回调异常隔离，避免污染同批其余 key 的可观测性
+                    // 单个key的回调异常隔离，避免污染同批其余key的可观测性
                     try {
                         if (exception != null) {
                             log.warn("batchEvict error, cacheKey={}, msg={}", cacheKey, exception.getMessage());
@@ -943,7 +960,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return new LogicalExpireWrapper(value, System.currentTimeMillis() + logicalMs);
     }
 
-    /** 统一判断 valueLoader 是否有效（消除 4 处嵌套 instanceof） */
+    /** 统一判断valueLoader是否有效（消除4处嵌套 instanceof） */
     private boolean hasEffectiveLoader(Callable<?> valueLoader) {
         if (!(valueLoader instanceof PublishMessageTask)) {
             return true;
@@ -959,7 +976,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return true;
     }
 
-    /** 统一处理 null 值时抑制消息发布 */
+    /** 统一处理null值时抑制消息发布 */
     private void suppressPublishIfNull(Object value, Callable<?> valueLoader) {
         if (value == null && valueLoader instanceof PublishMessageTask) {
             ((PublishMessageTask) valueLoader).setPublishMsg(false);
@@ -967,19 +984,19 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
-    /** 安全获取阻塞锁：避免 lock() 抛异常后 finally 中 unlock 非法监视器 */
+    /** 安全获取阻塞锁：避免lock()抛异常后finally中unlock非法监视器 */
     private boolean acquireLockSafely(ReentrantLock lock) {
         lock.lock();
         return true;
     }
 
-    /** 安全获取 RLock 阻塞锁 */
+    /** 安全获取RLock阻塞锁 */
     private boolean acquireLockSafely(RLock lock) {
         lock.lock();
         return true;
     }
 
-    // ---------- L2 降级辅助 ----------
+    // ---------- L2降级辅助 ----------
 
     private <T> T l2Read(Supplier<T> redisCall, T fallback) {
         if (!degradeEnabled) {
@@ -999,7 +1016,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
             log.warn("[L2 degrade] redis read error, cacheName={}", getCacheName(), e);
             return fallback;
         } catch (RuntimeException e) {
-            breaker.onSuccess(); // 非连接异常：释放 HALF_OPEN 令牌
+            breaker.onSuccess(); // 非连接异常：释放HALF_OPEN令牌
             throw e;
         }
     }

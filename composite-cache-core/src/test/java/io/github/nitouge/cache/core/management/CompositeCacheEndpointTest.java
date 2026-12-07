@@ -17,7 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link CompositeCacheEndpoint} 单元测试：直接调用各操作方法（注解仅为 Actuator 元数据，不影响普通调用），
+ * {@link CompositeCacheEndpoint} 单元测试：直接调用各操作方法（注解仅为Actuator元数据，不影响普通调用），
  * 校验缓存清单/详情、清空、逐出及命中统计的拼装逻辑。
  *
  */
@@ -43,7 +43,7 @@ public class CompositeCacheEndpointTest {
         Map<String, Object> u = (Map<String, Object>) caches.get("user");
         assertThat(u.get("type")).isEqualTo("CAFFEINE + REDIS");
         assertThat(u.get("allowNullValues")).isEqualTo(true);
-        // 非 CompositeCache 的 mock 不应带 l1Size
+        // 非CompositeCache的mock不应带l1Size
         assertThat(u).doesNotContainKey("l1Size");
     }
 

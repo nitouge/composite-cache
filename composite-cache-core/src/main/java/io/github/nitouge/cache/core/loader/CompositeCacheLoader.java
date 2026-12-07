@@ -112,7 +112,7 @@ public class CompositeCacheLoader implements CacheLoader<Object, Object> {
      * 注入 NullValue 簿记缓存（强类型）。
      *
      * <p>此前接口入参为 {@code Object} 且实现用 {@code instanceof} 静默兜底，类型/接线错误会被悄悄吞掉
-     * （nullValueCache 恒为 null，防穿透簿记静默失效）。收紧为 Caffeine Cache 后，错误在编译期暴露（C4-4）。
+     * （nullValueCache 恒为 null，防穿透簿记静默失效）。收紧为 Caffeine Cache 后，错误在编译期暴露。
      */
     @Override
     public void setNullValueCache(Cache<Object, Integer> nullValueCache) {

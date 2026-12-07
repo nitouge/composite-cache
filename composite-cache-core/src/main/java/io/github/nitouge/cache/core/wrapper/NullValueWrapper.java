@@ -7,9 +7,9 @@ import java.io.Serializable;
 
 /**
  * 防穿透用的"空值占位"无状态单例：用于缓存"查无结果"这一事实，
- * 使后续相同 key 的查询命中该占位值而直接返回空，拦截对底层数据源的重复回源。
+ * 使后续相同key的查询命中该占位值而直接返回空，拦截对底层数据源的重复回源。
  *
- * <p>{@link Serializable} 以便随缓存值在 L2 等场景下序列化；其 {@link #equals(Object) equals} 按类型相等，
+ * <p>{@link Serializable} 以便随缓存值在L2等场景下序列化；其 {@link #equals(Object) equals} 按类型相等，
  * 故反序列化产生的新实例与单例语义等价。
  *
  */
@@ -27,8 +27,8 @@ public class NullValueWrapper implements Serializable {
 
     @Override
     public boolean equals(Object obj) {
-        // NullValue 为无状态单例语义：任意 NullValueWrapper 实例彼此相等（含反序列化产生的新实例），
-        // 但与 null 不相等（遵守 Object.equals 契约：x.equals(null) 必须为 false）。
+        // NullValue为无状态单例语义：任意NullValueWrapper实例彼此相等（含反序列化产生的新实例），
+        // 但与null不相等（遵守Object.equals契约：x.equals(null)必须为false）。
         return obj instanceof NullValueWrapper;
     }
 

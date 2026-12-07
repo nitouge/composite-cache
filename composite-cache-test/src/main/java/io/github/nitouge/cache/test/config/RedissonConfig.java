@@ -12,9 +12,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Redisson 配置
+ * Redisson配置
  * 
- * <p>配置 Redisson 客户端，并设置支持 Java 8 时间类型的 Jackson Codec
+ * <p>配置Redisson客户端，并设置支持Java 8时间类型的Jackson Codec
  */
 @Configuration
 public class RedissonConfig {
@@ -50,7 +50,7 @@ public class RedissonConfig {
                 .setSubscriptionConnectionPoolSize(50)
                 .setClientName("composite-cache");
         
-        // 配置支持 Java 8 时间类型的 Jackson Codec
+        // 配置支持Java 8时间类型的Jackson Codec
         ObjectMapper objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());
         objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);

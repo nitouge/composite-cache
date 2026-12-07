@@ -9,7 +9,7 @@ import io.github.nitouge.cache.core.config.setting.CacheSetting;
  * 缓存构建器
  *
  * @param <T> 缓存类型
- * @param <C> 实际缓存客户端类型，如 RedissonClient 等；L1 缓存可使用 Void
+ * @param <C> 实际缓存客户端类型，如RedissonClient等；L1缓存可使用Void
  */
 public interface CacheProvider<T extends Cache, C> {
 
@@ -41,7 +41,7 @@ public interface CacheProvider<T extends Cache, C> {
 
     /**
      * 设置真实的缓存Client实例
-     * 注：主要是为了在使用二级缓存时留一个扩展点，可以直接设置应用中已经存在的缓存Client实例，如：RedissonClient 等
+     * 注：主要是为了在使用二级缓存时留一个扩展点，可以直接设置应用中已经存在的缓存Client实例，如：RedissonClient等
      */
     CacheProvider<T, C> setActualCacheClient(C actualCacheClient);
 }

@@ -1,10 +1,6 @@
 package io.github.nitouge.cache.test.service;
 
-import io.github.nitouge.cache.annotation.CacheAble;
-import io.github.nitouge.cache.annotation.CacheEvict;
-import io.github.nitouge.cache.annotation.CachePut;
-import io.github.nitouge.cache.annotation.Cache_L1;
-import io.github.nitouge.cache.annotation.Cache_L2;
+import io.github.nitouge.cache.annotation.*;
 import io.github.nitouge.cache.core.consts.enums.CacheModeEnum;
 import io.github.nitouge.cache.test.entity.Product;
 import io.github.nitouge.cache.test.mapper.ProductMapper;
@@ -14,10 +10,11 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 商品服务
- * 
+ *
  * <p>演示完整的缓存配置：
  * <ul>
  *   <li>L1 缓存（Caffeine）：快速访问，适合热点数据</li>
@@ -33,8 +30,8 @@ public class ProductService {
     private ProductMapper productMapper;
 
     /**
-     * 根据ID查询商品（完整的 L1+L2 缓存配置）
-     * 
+     * 根据ID查询商品（完整的L1+L2缓存配置）
+     *
      * <p>缓存配置说明（生产环境推荐配置）：
      * <ul>
      *   <li>cacheName: product - 缓存名称</li>
@@ -42,24 +39,24 @@ public class ProductService {
      *   <li>L1 (Caffeine): 60秒过期，最大1000条，初始容量100</li>
      *   <li>L2 (Redis): 5分钟过期</li>
      * </ul>
-     * 
+     *
      * @param id 商品ID
      * @return 商品信息
      */
     @CacheAble(
-        cacheName = "product",
-        keyExpr = "#id",                      // 使用方法参数 id 作为缓存 key
-        cacheMode = CacheModeEnum.L1_L2,
-        cacheL1 = @Cache_L1(
-            TTL = 60,                     // L1 缓存 60 秒过期
-            timeUnit = java.util.concurrent.TimeUnit.SECONDS,
-            maximumSize = 1000,           // 最大缓存 1000 条
-            initialCapacity = 100         // 初始容量 100
-        ),
-        cacheL2 = @Cache_L2(
-            TTL = 300,                    // L2 缓存 5 分钟过期
-            timeUnit = java.util.concurrent.TimeUnit.SECONDS
-        )
+            cacheName = "product",
+            keyExpr = "#id",                      // 使用方法参数id作为缓存key
+            cacheMode = CacheModeEnum.L1_L2,
+            cacheL1 = @Cache_L1(
+                    TTL = 60,                     // L1缓存60秒过期
+                    timeUnit = TimeUnit.SECONDS,
+                    maximumSize = 1000,           // 最大缓存1000条
+                    initialCapacity = 100         // 初始容量100
+            ),
+            cacheL2 = @Cache_L2(
+                    TTL = 300,                    // L2缓存5分钟过期
+                    timeUnit = TimeUnit.SECONDS
+            )
     )
     public Product getProductById(Long id) {
         log.info("从数据库查询商品, id={}", id);
@@ -67,22 +64,22 @@ public class ProductService {
     }
 
     /**
-     * 根据分类查询商品列表（只使用 L1 缓存，短时间缓存）
-     * 
+     * 根据分类查询商品列表（只使用L1缓存，短时间缓存）
+     *
      * <p>适用场景：频繁变化的列表数据，只需要短时间缓存
-     * 
+     *
      * @param category 商品分类
      * @return 商品列表
      */
     @CacheAble(
-        cacheName = "product:category",
-        keyExpr = "#category",                // 使用分类作为缓存 key
-        cacheMode = CacheModeEnum.L1,
-        cacheL1 = @Cache_L1(
-            TTL = 30,                     // L1 缓存 30 秒过期
-            timeUnit = java.util.concurrent.TimeUnit.SECONDS,
-            maximumSize = 100
-        )
+            cacheName = "product:category",
+            keyExpr = "#category",                // 使用分类作为缓存key
+            cacheMode = CacheModeEnum.L1,
+            cacheL1 = @Cache_L1(
+                    TTL = 30,                     // L1缓存30秒过期
+                    timeUnit = TimeUnit.SECONDS,
+                    maximumSize = 100
+            )
     )
     public List<Product> getProductsByCategory(String category) {
         log.info("从数据库查询商品列表, category={}", category);
@@ -90,28 +87,28 @@ public class ProductService {
     }
 
     /**
-     * 更新商品价格（使用 @CachePut 更新缓存）
-     * 
-     * <p>@CachePut 会在方法执行后更新缓存，确保缓存与数据库一致
-     * 
-     * @param id 商品ID
+     * 更新商品价格（使用@CachePut更新缓存）
+     *
+     * <p>@CachePut会在方法执行后更新缓存，确保缓存与数据库一致
+     *
+     * @param id       商品ID
      * @param newPrice 新价格
      * @return 更新后的商品信息
      */
     @CachePut(
-        cacheName = "product",
-        keyExpr = "#id",                      // 使用 id 作为缓存 key
-        cacheMode = CacheModeEnum.L1_L2,
-        cacheL1 = @Cache_L1(
-            TTL = 60,
-            timeUnit = java.util.concurrent.TimeUnit.SECONDS,
-            maximumSize = 1000,
-            initialCapacity = 100
-        ),
-        cacheL2 = @Cache_L2(
-            TTL = 300,
-            timeUnit = java.util.concurrent.TimeUnit.SECONDS
-        )
+            cacheName = "product",
+            keyExpr = "#id",                      // 使用id作为缓存key
+            cacheMode = CacheModeEnum.L1_L2,
+            cacheL1 = @Cache_L1(
+                    TTL = 60,
+                    timeUnit = TimeUnit.SECONDS,
+                    maximumSize = 1000,
+                    initialCapacity = 100
+            ),
+            cacheL2 = @Cache_L2(
+                    TTL = 300,
+                    timeUnit = TimeUnit.SECONDS
+            )
     )
     public Product updateProductPrice(Long id, BigDecimal newPrice) {
         log.info("更新商品价格, id={}, newPrice={}", id, newPrice);
@@ -124,18 +121,18 @@ public class ProductService {
     }
 
     /**
-     * 更新商品库存（使用 @CachePut 更新缓存）
-     * 
-     * @param id 商品ID
+     * 更新商品库存（使用@CachePut更新缓存）
+     *
+     * @param id    商品ID
      * @param stock 新库存
      * @return 更新后的商品信息
      */
     @CachePut(
-        cacheName = "product",
-        keyExpr = "#id",                      // 使用 id 作为缓存 key
-        cacheMode = CacheModeEnum.L1_L2,
-        cacheL1 = @Cache_L1(TTL = 60, timeUnit = java.util.concurrent.TimeUnit.SECONDS),
-        cacheL2 = @Cache_L2(TTL = 300, timeUnit = java.util.concurrent.TimeUnit.SECONDS)
+            cacheName = "product",
+            keyExpr = "#id",                      // 使用id作为缓存key
+            cacheMode = CacheModeEnum.L1_L2,
+            cacheL1 = @Cache_L1(TTL = 60, timeUnit = TimeUnit.SECONDS),
+            cacheL2 = @Cache_L2(TTL = 300, timeUnit = TimeUnit.SECONDS)
     )
     public Product updateProductStock(Long id, Integer stock) {
         log.info("更新商品库存, id={}, stock={}", id, stock);
@@ -149,15 +146,15 @@ public class ProductService {
 
     /**
      * 删除商品（使用 @CacheEvict 清除缓存）
-     * 
+     *
      * <p>@CacheEvict 会在方法执行后清除缓存
-     * 
+     *
      * @param id 商品ID
      */
     @CacheEvict(
-        cacheName = "product",
-        keyExpr = "#id",                      // 使用 id 作为缓存 key
-        cacheMode = CacheModeEnum.L1_L2
+            cacheName = "product",
+            keyExpr = "#id",                      // 使用 id 作为缓存 key
+            cacheMode = CacheModeEnum.L1_L2
     )
     public void deleteProduct(Long id) {
         log.info("删除商品, id={}", id);
@@ -166,13 +163,13 @@ public class ProductService {
 
     /**
      * 清空分类缓存
-     * 
+     *
      * @param category 商品分类
      */
     @CacheEvict(
-        cacheName = "product:category",
-        keyExpr = "#category",                // 使用分类作为缓存 key
-        cacheMode = CacheModeEnum.L1
+            cacheName = "product:category",
+            keyExpr = "#category",                // 使用分类作为缓存key
+            cacheMode = CacheModeEnum.L1
     )
     public void clearCategoryCache(String category) {
         log.info("清空分类缓存, category={}", category);
@@ -180,7 +177,7 @@ public class ProductService {
 
     /**
      * 批量查询商品（用于批量操作）
-     * 
+     *
      * @param ids 商品ID列表
      * @return 商品列表
      */
@@ -192,7 +189,7 @@ public class ProductService {
 
     /**
      * 直接从数据库查询（不使用缓存）
-     * 
+     *
      * @param id 商品ID
      * @return 商品信息
      */

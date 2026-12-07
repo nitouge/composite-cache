@@ -24,13 +24,13 @@ public class AnnotationExceptionFactory {
     }
 
     /**
-     * 缓存 Key 为空
+     * 缓存Key为空
      */
     public static CacheAnnotationException cacheKeyNull(String annotationType, String methodSignature, Object key) {
         return new CacheAnnotationException(
             annotationType,
             methodSignature,
-            String.format("缓存 Key 不能为 null，实际值: %s", key)
+            String.format("缓存Key不能null，实际值: %s", key)
         );
     }
 
@@ -41,7 +41,7 @@ public class AnnotationExceptionFactory {
         return new CacheAnnotationException(
             annotationType,
             methodSignature,
-            "keyExpr 不能为空"
+            "keyExpr不能为空"
         );
     }
 
@@ -53,7 +53,7 @@ public class AnnotationExceptionFactory {
         return new CacheAnnotationException(
             annotationType,
             methodSignature,
-            String.format("SpEL 表达式解析失败: %s", expression),
+            String.format("SpEL表达式解析失败: %s", expression),
             cause
         );
     }

@@ -20,14 +20,14 @@ import java.util.concurrent.TimeUnit;
 public class L2CacheSetting {
 
     /**
-     * Redis 底层数据结构类型，默认 {@link CacheDataTypeEnum#DATA_TYPE_STRING String}。
+     * Redis底层数据结构类型，默认 {@link CacheDataTypeEnum#DATA_TYPE_STRING String}。
      */
     private CacheDataTypeEnum dataType = CacheDataTypeEnum.DATA_TYPE_STRING;
 
     /**
-     * 过期时间，单位由 {@link #expireTimeUnit} 决定；默认 {@code -1} 表示不设 TTL（写入后永不过期）。
+     * 过期时间，单位由 {@link #expireTimeUnit} 决定；默认 {@code -1} 表示不设TTL（写入后永不过期）。
      *
-     * <p>实际写入时小于等于 0 的值会被归一化为"不过期"。
+     * <p>实际写入时小于等于0的值会被归一化为"不过期"。
      */
     private long expireTime = -1L;
 
@@ -37,19 +37,19 @@ public class L2CacheSetting {
     private TimeUnit expireTimeUnit = TimeUnit.SECONDS;
 
     /**
-     * Redis 回源策略（注解级别配置）。
+     * Redis回源策略（注解级别配置）。
      *
-     * <p>为 null 或 AUTO 时，使用 CacheName 级别或全局配置。
-     * <p>优先级：注解显式指定 > CacheName 配置 > 全局配置。
+     * <p>为null或AUTO时，使用CacheName级别或全局配置。
+     * <p>优先级：注解显式指定 > CacheName配置 > 全局配置。
      */
     private RedisLoadStrategyEnum loadStrategy;
 
     /**
-     * 逻辑过期物理 TTL 倍数（注解级别配置）。
+     * 逻辑过期物理TTL倍数（注解级别配置）。
      *
-     * <p>为 null 或 < 0 时，使用全局配置。
-     * <p>0: 不设置物理 TTL
-     * <p>>= 1: 物理 TTL = 逻辑 TTL × 该倍数
+     * <p>为null或< 0时，使用全局配置。
+     * <p>0: 不设置物理TTL
+     * <p>>= 1: 物理TTL = 逻辑TTL × 该倍数
      */
     private Integer logicalExpirePhysicalTtlFactor;
 

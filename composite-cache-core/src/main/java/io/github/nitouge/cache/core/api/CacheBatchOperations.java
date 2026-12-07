@@ -13,15 +13,15 @@ import java.util.function.Function;
  *
  * <h3>设计说明</h3>
  * <ul>
- *   <li>实现类只需实现 3 个核心方法（带 {@code Map} 参数的 {@link #batchGet(Map, boolean)}、
+ *   <li>实现类只需实现3个核心方法（带 {@code Map} 参数的 {@link #batchGet(Map, boolean)}、
  *       {@link #batchGetOrLoad(Map, Function, boolean)}、{@link #batchPut(Map)}、{@link #batchEvict(Map)}），
- *       其余重载通过 default 方法委托。</li>
+ *       其余重载通过default方法委托。</li>
  *   <li>核心方法声明为抽象，强制实现类提供真实语义（避免"忘记覆盖"时静默返回空结果的隐患）。</li>
  * </ul>
  *
  * <h3>性能</h3>
  * <ul>
- *   <li>批量操作可减少网络往返，Redis 实现通过 Pipeline 批量执行；本地缓存通过 Map 批量操作。</li>
+ *   <li>批量操作可减少网络往返，Redis实现通过Pipeline批量执行；本地缓存通过Map批量操作。</li>
  * </ul>
  *
  * @see Cache
@@ -48,7 +48,7 @@ public interface CacheBatchOperations {
      */
     default <K, V> Map<K, V> batchGet(List<K> keyList, Function<K, Object> cacheKeyBuilder) {
         // 将keyList 转换为cacheKey，因K可能是自定义DTO，同时包含去重的能力
-        Map<K, Object> keyMap = new HashMap<>();// <K, cacheKey>
+        Map<K, Object> keyMap = new HashMap<>();
         if (null != cacheKeyBuilder) {
             keyList.forEach(key -> keyMap.put(key, cacheKeyBuilder.apply(key)));
         } else {
@@ -124,8 +124,8 @@ public interface CacheBatchOperations {
             return new HashMap<>();
         }
 
-        // 将keyList 转换为cacheKey，因K可能是自定义DTO
-        Map<K, Object> keyMap = new HashMap<>();// <K, cacheKey>
+        // 将keyList转换为cacheKey，因K可能是自定义DTO
+        Map<K, Object> keyMap = new HashMap<>();
         if (null != cacheKeyBuilder) {
             keyList.forEach(key -> keyMap.put(key, cacheKeyBuilder.apply(key)));
         } else {
@@ -139,13 +139,15 @@ public interface CacheBatchOperations {
      * <p>
      * 1.如果K是自定义DTO，那么必须重写hashCode()和equals()，以便后续业务逻辑中可以通过K从hitMap中获取对应的数据
      * <p>
-     * 2.参数 returnNullValueKey=true 的作用：在batchGetOrLoad中调用batchGet时，把值为NullValue的key返回，表示该key存在缓存中，无需往下执行，防止缓存穿透到下层
+     * 2.参数returnNullValueKey=true的作用：在batchGetOrLoad中调用batchGet时，把值为NullValue的key返回，
+     * 表示该key存在缓存中，无需往下执行，防止缓存穿透到下层
      *
      * @param keyMap             缓存key集合, Map<K=表示DTO或其他基本类型, Object=完整的cacheKey>
-     * @param valueLoader        值加载器，返回的Map<K, V>对象中的 K 必须与传入的一致
+     * @param valueLoader        值加载器，返回的Map<K, V>对象中的K必须与传入的一致
      * @param returnNullValueKey true 表示把value=NullValue的key包含在Map中返回
      */
-    <K, V> Map<K, V> batchGetOrLoad(Map<K, Object> keyMap, Function<List<K>, Map<K, V>> valueLoader, boolean returnNullValueKey);
+    <K, V> Map<K, V> batchGetOrLoad(Map<K, Object> keyMap, Function<List<K>,
+            Map<K, V>> valueLoader, boolean returnNullValueKey);
 
     // ===== 批量写入 =====
 
@@ -156,14 +158,14 @@ public interface CacheBatchOperations {
      * @param cacheKeyBuilder 自定义的cacheKey构建器
      */
     default <K, V> void batchPut(Map<K, V> dataMap, Function<K, Object> cacheKeyBuilder) {
-        if (null == dataMap || dataMap.size() == 0) {
+        if (null == dataMap || dataMap.isEmpty()) {
             return;
         }
         Map<Object, V> dataMapTemp = new HashMap<>();
         if (null == cacheKeyBuilder) {
-            dataMap.forEach(dataMapTemp::put);
+            dataMapTemp.putAll(dataMap);
         } else {
-            // 将 key 转换为cacheKey，因K可能是自定义DTO
+            // 将key转换为cacheKey，因K可能是自定义DTO
             dataMap.forEach((key, value) -> dataMapTemp.put(cacheKeyBuilder.apply(key), value));
         }
         this.batchPut(dataMapTemp);
@@ -195,7 +197,7 @@ public interface CacheBatchOperations {
      */
     default <K> void batchEvict(List<K> keyList, Function<K, Object> cacheKeyBuilder) {
         // 将keyList 转换为cacheKey，因K可能是自定义DTO，同时包含去重的能力
-        Map<K, Object> keyMap = new HashMap<>();// <K, cacheKey>
+        Map<K, Object> keyMap = new HashMap<>();
         if (null != cacheKeyBuilder) {
             keyList.forEach(key -> keyMap.put(key, cacheKeyBuilder.apply(key)));
         } else {

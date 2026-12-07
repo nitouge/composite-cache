@@ -17,7 +17,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link CacheHealthIndicator} 回归测试（C15-1 / C15-2 / C15-6）。
+ * {@link CacheHealthIndicator} 回归测试。
  *
  */
 public class CacheHealthIndicatorTest {
@@ -48,7 +48,7 @@ public class CacheHealthIndicatorTest {
 
         Health h = new CacheHealthIndicator(cm).health();
 
-        // 单个缓存探活异常不把整应用拉成 DOWN（C15-2），降级体现在 details（C15-1 同向）
+        // 单个缓存探活异常不把整应用拉成DOWN，降级体现在details同向）
         assertThat(h.getStatus()).isEqualTo(Status.UP);
         assertThat(h.getDetails()).containsKey("degradedCaches");
         assertThat(h.getDetails().get("degradedCaches")).isEqualTo(1);
@@ -62,13 +62,13 @@ public class CacheHealthIndicatorTest {
         when(cm.getCache("c1")).thenReturn(composite);
         RedissonRBucketCache l2 = mock(RedissonRBucketCache.class);
         when(composite.getL2Cache()).thenReturn(l2);
-        // Redis 已不可达，但失败次数尚未达到熔断阈值 → 熔断器仍是 CLOSED
+        // Redis已不可达，但失败次数尚未达到熔断阈值 → 熔断器仍是CLOSED
         when(l2.ping()).thenReturn(false);
         when(l2.getL2DegradeState()).thenReturn(null);
 
         Health h = new CacheHealthIndicator(cm).health();
 
-        // C15-1：真实探活失败必须体现为 DEGRADED，而不是"恒为 UP"
+        // 真实探活失败必须体现为DEGRADED，而不是"恒为UP"
         assertThat(h.getStatus()).isEqualTo(Status.UP);
         assertThat(h.getDetails().get("degradedCaches")).isEqualTo(1);
         @SuppressWarnings("unchecked")

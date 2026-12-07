@@ -45,7 +45,7 @@ public class CacheConfigValidator {
         // 1. 验证基础配置
         validateBasicConfig(config);
 
-        // 2. 验证缓存模式（含各模式下 L1/L2 缓存类型非空、类型支持与具体配置的校验）
+        // 2. 验证缓存模式（含各模式下L1/L2缓存类型非空、类型支持与具体配置的校验）
         validateCacheMode(config);
 
         // 3. 验证同步策略
@@ -84,10 +84,10 @@ public class CacheConfigValidator {
      * 验证缓存模式
      */
     private static void validateCacheMode(CacheConfig config) {
-        // cacheMode 非空已在 validateBasicConfig 校验，此处直接按模式分派
+        // cacheMode 非空已在validateBasicConfig校验，此处直接按模式分派
         CacheModeEnum cacheModeEnum = config.getCacheMode();
 
-        // 根据不同模式验证对应配置（含 L1/L2 缓存类型非空、类型支持与各自具体配置）
+        // 根据不同模式验证对应配置（含L1/L2缓存类型非空、类型支持与各自具体配置）
         switch (cacheModeEnum) {
             case L1:
                 validateL1Config(config);
@@ -238,23 +238,23 @@ public class CacheConfigValidator {
                 "Batch size should not exceed 1000 to avoid performance issues");
         }
 
-        // 验证逻辑过期物理 TTL 放大倍数
-        // 0: 不设置物理 TTL，完全依赖逻辑过期
-        // >= 1: 设置物理 TTL = 逻辑 TTL × factor，作为兜底保护
+        // 验证逻辑过期物理TTL放大倍数
+        // 0: 不设置物理TTL，完全依赖逻辑过期
+        // >= 1: 设置物理TTL = 逻辑TTL × factor，作为兜底保护
         if (config.getLogicalExpirePhysicalTtlFactor() < 0) {
             throw CacheExceptionFactory.configError("redis.logicalExpirePhysicalTtlFactor",
                     config.getLogicalExpirePhysicalTtlFactor(),
                     "logicalExpirePhysicalTtlFactor must be >= 0");
         }
 
-        // 验证 TTL 抖动比例（>=0，0 表示关闭；防雪崩）
+        // 验证TTL抖动比例（>=0，0表示关闭；防雪崩）
         if (config.getTtlJitterRatio() < 0) {
             throw CacheExceptionFactory.configError("redis.ttlJitterRatio",
                 config.getTtlJitterRatio(),
                 "ttlJitterRatio cannot be negative (0 disables jitter)");
         }
 
-        // 验证降级熔断参数（仅在 degradeEnabled 时实际生效，但配置值范围始终校验）
+        // 验证降级熔断参数（仅在degradeEnabled时实际生效，但配置值范围始终校验）
         if (config.getDegradeFailureThreshold() <= 0) {
             throw CacheExceptionFactory.configError("redis.degradeFailureThreshold",
                 config.getDegradeFailureThreshold(),

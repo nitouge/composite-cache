@@ -20,19 +20,19 @@ import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 基于 Kafka 的缓存同步策略
+ * 基于Kafka的缓存同步策略
  *
  * <h3>核心功能</h3>
  * <ul>
- *   <li>基于 Kafka 消息队列实现分布式缓存同步</li>
+ *   <li>基于Kafka消息队列实现分布式缓存同步</li>
  *   <li>支持同步/异步消息发布</li>
- *   <li>自动生成消费者组 ID，实现消息订阅模式</li>
- *   <li>支持自定义 Kafka 配置</li>
+ *   <li>自动生成消费者组ID，实现消息订阅模式</li>
+ *   <li>支持自定义Kafka配置</li>
  * </ul>
  *
  * <h3>优势</h3>
  * <ul>
- *   <li>消息持久化：Kafka 保证消息不丢失</li>
+ *   <li>消息持久化：Kafka保证消息不丢失</li>
  *   <li>高吞吐量：适合大规模分布式场景</li>
  *   <li>消息顺序：保证分区内消息顺序</li>
  * </ul>
@@ -57,10 +57,10 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
             CacheConfig cacheConfig = this.getCacheConfig();
             CacheConfig.CacheSyncPolicyConfig cacheSyncPolicy = cacheConfig.getCacheSyncPolicy();
 
-            // 生成 Consumer 的 groupId（纯计算，不回写共享的 CacheConfig.Properties）
+            // 生成Consumer的groupId（纯计算，不回写共享的CacheConfig.Properties）
             String consumerGroupId = generateConsumerGroupId(cacheSyncPolicy);
 
-            // 初始化 Producer 和 Consumer
+            // 初始化Producer和Consumer
             producer = new KafkaProducer<>(buildProducerProps(cacheSyncPolicy.getProps()));
             Properties consumerProps = buildConsumerProps(cacheSyncPolicy.getProps());
             consumerProps.put(ConsumerConfig.GROUP_ID_CONFIG, consumerGroupId);
@@ -211,28 +211,28 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
     }
 
     /**
-     * 生成 Consumer 的 groupId
+     * 生成Consumer的groupId
      *
-     * <p>一个 group 只有一个 consumer，保证消息被每个 group 的 consumer 消费到，实现消息订阅模式。
+     * <p>一个group只有一个consumer，保证消息被每个group的consumer消费到，实现消息订阅模式。
      *
-     * <p><b>纯函数</b>：只根据当前配置计算唯一 groupId 并返回，<b>不回写</b> {@code CacheSyncPolicyConfig#getProps()}
-     * （该 Properties 来自全局 CacheConfig，是共享对象）。旧实现在这里 put 会污染全局配置，且在重复初始化时
-     * 叠加多个 "-uuid" 后缀。
+     * <p><b>纯函数</b>：只根据当前配置计算唯一groupId并返回，<b>不回写</b> {@code CacheSyncPolicyConfig#getProps()}
+     * （该Properties来自全局CacheConfig，是共享对象）。旧实现在这里put会污染全局配置，且在重复初始化时
+     * 叠加多个"-uuid"后缀。
      *
-     * @return 本实例唯一的 consumer groupId
+     * @return 本实例唯一的consumer groupId
      */
     private String generateConsumerGroupId(CacheConfig.CacheSyncPolicyConfig cacheSyncPolicy) {
         String baseGroupId = cacheSyncPolicy.getProps().getProperty(
                 ConsumerConfig.GROUP_ID_CONFIG, "composite-cache-group");
-        // 每实例唯一 group（广播订阅语义：每实例独立消费全部消息）。用 UUID 保证跨实例不碰撞
-        // 修正旧实现 new Random(毫秒种子) 在同毫秒启动的多实例上生成相同后缀 → group 冲突 → 仅一个实例收到消息
+        // 每实例唯一group（广播订阅语义：每实例独立消费全部消息）。用UUID保证跨实例不碰撞
+        // 修正旧实现new Random(毫秒种子) 在同毫秒启动的多实例上生成相同后缀 → group冲突 → 仅一个实例收到消息
         String uniqueGroupId = baseGroupId + "-" + RandomUtil.getUUID();
         log.info("Generated Kafka consumer group ID: {}", uniqueGroupId);
         return uniqueGroupId;
     }
 
     /**
-     * 构建 Producer Properties
+     * 构建Producer Properties
      */
     private Properties buildProducerProps(Properties properties) {
         Properties props = new Properties();
@@ -245,7 +245,7 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
     }
 
     /**
-     * 构建 Consumer Properties
+     * 构建Consumer Properties
      */
     private Properties buildConsumerProps(Properties properties) {
         Properties props = new Properties();

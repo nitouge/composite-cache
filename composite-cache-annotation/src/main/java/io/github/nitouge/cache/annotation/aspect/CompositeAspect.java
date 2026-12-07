@@ -25,7 +25,7 @@ import java.lang.reflect.Method;
 /**
  * 组合缓存切面处理器
  * 
- * <p>处理 @CacheAble、@CachePut、@CacheEvict、@Caches 注解的 AOP 切面。
+ * <p>处理@CacheAble、@CachePut、@CacheEvict、@Caches注解的AOP切面。
  * 
  * <h3>核心功能</h3>
  * <ul>
@@ -37,24 +37,24 @@ import java.lang.reflect.Method;
  * 
  * <h3>技术特性</h3>
  * <ul>
- *   <li>统一异常处理 - 使用 AnnotationExceptionFactory 创建异常</li>
- *   <li>配置验证 - 使用 AnnotationConfigValidator 验证注解配置</li>
+ *   <li>统一异常处理 - 使用AnnotationExceptionFactory创建异常</li>
+ *   <li>配置验证 - 使用AnnotationConfigValidator验证注解配置</li>
  *   <li>监控统计 - 可选的性能监控支持</li>
  *   <li>动态缓存创建 - 缓存不存在时自动创建</li>
- *   <li>容错降级 - 支持 ignoreException 配置</li>
+ *   <li>容错降级 - 支持ignoreException配置</li>
  * </ul>
  * 
  * <h3>执行流程</h3>
  * <pre>
  * {@code @CacheAble:}
  *   1. 验证注解配置
- *   2. 生成缓存 Key
+ *   2. 生成缓存Key
  *   3. 查询缓存（命中则返回，未命中则执行方法）
  *   4. 记录监控指标
  *
  * {@code @CachePut:}
  *   1. 执行方法
- *   2. 生成缓存 Key
+ *   2. 生成缓存Key
  *   3. 更新缓存
  *   4. 返回方法结果
  * 
@@ -86,18 +86,18 @@ public class CompositeAspect extends AbstractCacheAspect {
     }
     
     /**
-     * 处理 @CacheAble 注解
+     * 处理@CacheAble注解
      * 
      * <p>执行流程：
      * <ol>
      *   <li>验证注解配置</li>
-     *   <li>生成缓存 Key</li>
-     *   <li>使用 cache.get(key, callable) 查询缓存</li>
+     *   <li>生成缓存Key</li>
+     *   <li>使用cache.get(key, callable)查询缓存</li>
      *   <li>命中返回缓存值，未命中执行方法并缓存结果</li>
      *   <li>记录监控指标（命中率、耗时等）</li>
      * </ol>
      * 
-     * @param joinPoint AOP 切点
+     * @param joinPoint AOP切点
      * @return 缓存值或方法执行结果
      * @throws Throwable 方法执行异常或缓存操作异常
      */
@@ -117,24 +117,29 @@ public class CompositeAspect extends AbstractCacheAspect {
 
         // 记录"用户方法是否在加载回调里自己抛了异常"，用于区分两类失败：
         //  - 用户方法自身抛错 → 原样抛出，不重试、不当作缓存故障（否则会重复执行方法、产生重复副作用）；
-        //  - 缓存基础设施失败（key 解析/L2 访问等）→ 才走 ignoreException 降级到执行一次方法。
+        //  - 缓存基础设施失败（key解析 / L2访问等）→ 才走ignoreException降级到执行一次方法。
         final Throwable[] methodError = new Throwable[1];
         try {
-            // 生成缓存 Key：keyExpr 优先，否则回退 类名:方法名:参数
-            Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(), joinPoint.getTarget(), null, "@CacheAble");
+            // 生成缓存Key：keyExpr优先，否则回退 类名:方法名:参数
+            Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
+                    joinPoint.getTarget(), null, "@CacheAble");
 
             if (key == null) {
-                throw AnnotationExceptionFactory.cacheKeyNull("@CacheAble", methodSignature, key);
+                throw AnnotationExceptionFactory.cacheKeyNull("@CacheAble", methodSignature, null);
             }
 
             // 获取或创建缓存
             Cache cache = getOrCreateCache(annotation.cacheName(), annotation);
 
-            // 直接使用 cache.get(key, callable) 方法
-            // 命中/未命中由 CompositeCache 统一记录（避免与注解层重复计数），此处不再记录
+            // 直接使用cache.get(key, callable)方法
+            // 命中/未命中由CompositeCache统一记录（避免与注解层重复计数），此处不再记录
             Object result = cache.get(key, () -> {
                 try {
-                    log.debug("[@CacheAble] Cache miss, loading from method: cacheName={}, key={}, method={}", annotation.cacheName(), key, methodSignature);
+                    log.debug("[@CacheAble] Cache miss, loading from method: cacheName={}, key={}, method={}",
+                            annotation.cacheName(),
+                            key,
+                            methodSignature
+                    );
                     return joinPoint.proceed();
                 } catch (Throwable e) {
                     methodError[0] = e; // 标记：用户方法自身抛错
@@ -148,11 +153,15 @@ public class CompositeAspect extends AbstractCacheAspect {
                 }
             });
 
-            log.debug("[@CacheAble] Result obtained: cacheName={}, key={}, method={}", annotation.cacheName(), key, methodSignature);
+            log.debug("[@CacheAble] Result obtained: cacheName={}, key={}, method={}",
+                    annotation.cacheName(),
+                    key,
+                    methodSignature
+            );
             return result;
 
         } catch (Exception e) {
-            // 用户方法自身抛错：原样抛出（不重试、不计为缓存异常、不走 ignoreException）
+            // 用户方法自身抛错：原样抛出（不重试、不计为缓存异常、不走ignoreException）
             if (methodError[0] != null) {
                 throw methodError[0];
             }
@@ -169,19 +178,19 @@ public class CompositeAspect extends AbstractCacheAspect {
     }
     
     /**
-     * 处理 @CachePut 注解
+     * 处理@CachePut注解
      * 
      * <p>执行流程：
      * <ol>
      *   <li>执行方法（不查询缓存）</li>
-     *   <li>生成缓存 Key</li>
+     *   <li>生成缓存Key</li>
      *   <li>将方法返回值写入缓存</li>
      *   <li>返回方法结果</li>
      * </ol>
      * 
      * <p>注意：总是执行方法，不管缓存是否存在。
      * 
-     * @param joinPoint AOP 切点
+     * @param joinPoint AOP切点
      * @return 方法执行结果
      * @throws Throwable 方法执行异常或缓存操作异常
      */
@@ -200,46 +209,51 @@ public class CompositeAspect extends AbstractCacheAspect {
             // 执行方法
             Object result = joinPoint.proceed();
 
-            // 生成缓存 Key：keyExpr 优先（可引用 #result），否则回退 类名:方法名:参数
-            Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(), joinPoint.getTarget(), result, "@CachePut");
+            // 生成缓存Key：keyExpr优先（可引用#result），否则回退 类名:方法名:参数
+            Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
+                    joinPoint.getTarget(), result, "@CachePut");
 
             if (key == null) {
                 throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, key);
             }
 
             // 获取或创建缓存（缺失时按注解配置创建，避免空指针）
-            Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(), annotation.cacheL1(), annotation.cacheL2());
+            Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(),
+                    annotation.cacheL1(), annotation.cacheL2());
             if (cache == null) {
-                log.warn("[@CachePut] Cache unavailable, skip put: cacheName={}, method={}", annotation.cacheName(), methodSignature);
+                log.warn("[@CachePut] Cache unavailable, skip put: cacheName={}, method={}",
+                        annotation.cacheName(), methodSignature);
                 return result;
             }
 
             // 更新缓存
             cache.put(key, result);
-            log.debug("[@CachePut] Cache updated: cacheName={}, key={}, method={}", annotation.cacheName(), key, methodSignature);
+            log.debug("[@CachePut] Cache updated: cacheName={}, key={}, method={}",
+                    annotation.cacheName(), key, methodSignature);
             return result;
             
         } catch (Exception e) {
             recordException(annotation.cacheName());
-            throw AnnotationExceptionFactory.cacheOperationFailed("@CachePut", methodSignature, "put", e);
+            throw AnnotationExceptionFactory.cacheOperationFailed(
+                    "@CachePut", methodSignature, "put", e);
         } finally {
             recordLatency(annotation.cacheName(), System.nanoTime() - startTime);
         }
     }
     
     /**
-     * 处理 @CacheEvict 注解
+     * 处理@CacheEvict注解
      * 
      * <p>执行流程：
      * <ol>
-     *   <li>根据 removeAll 判断删除模式</li>
+     *   <li>根据removeAll判断删除模式</li>
      *   <li>removeAll=true: 清空整个缓存空间</li>
-     *   <li>removeAll=false: 删除指定 Key 的缓存</li>
+     *   <li>removeAll=false: 删除指定Key的缓存</li>
      *   <li>执行方法</li>
      *   <li>返回方法结果</li>
      * </ol>
      * 
-     * @param joinPoint AOP 切点
+     * @param joinPoint AOP切点
      * @return 方法执行结果
      * @throws Throwable 方法执行异常或缓存操作异常
      */
@@ -255,11 +269,12 @@ public class CompositeAspect extends AbstractCacheAspect {
         }
         
         try {
-            // 删除场景：缓存不存在则无可删除，不为了删除而动态创建缓存（避免顺带建出 L2 连接）。
-            // 与 @Caches 中的 handleSingleEvict 保持一致（都用 getCache，不创建）。
+            // 删除场景：缓存不存在则无可删除，不为了删除而动态创建缓存（避免顺带建出L2连接）。
+            // 与@Caches中的handleSingleEvict保持一致（都用getCache，不创建）。
             Cache cache = getCache(annotation.cacheName());
             if (cache == null) {
-                log.debug("[@CacheEvict] Cache not present, nothing to evict: cacheName={}, method={}", annotation.cacheName(), methodSignature);
+                log.debug("[@CacheEvict] Cache not present, nothing to evict: cacheName={}, method={}",
+                        annotation.cacheName(), methodSignature);
                 return joinPoint.proceed();
             }
 
@@ -267,16 +282,19 @@ public class CompositeAspect extends AbstractCacheAspect {
             if (annotation.removeAll()) {
                 // 清空所有缓存
                 cache.clear();
-                log.debug("[@CacheEvict] Cache cleared: cacheName={}, method={}", annotation.cacheName(), methodSignature);
+                log.debug("[@CacheEvict] Cache cleared: cacheName={}, method={}",
+                        annotation.cacheName(), methodSignature);
             } else {
-                // 生成缓存 Key：keyExpr 优先，否则回退 类名:方法名:参数
-                Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(), joinPoint.getTarget(), null, "@CacheEvict");
+                // 生成缓存Key：keyExpr优先，否则回退 类名:方法名:参数
+                Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
+                        joinPoint.getTarget(), null, "@CacheEvict");
 
                 if (key == null) {
                     throw AnnotationExceptionFactory.cacheKeyNull("@CacheEvict", methodSignature, key);
                 }
                 cache.evict(key);
-                log.debug("[@CacheEvict] Cache evicted: cacheName={}, key={}, method={}", annotation.cacheName(), key, methodSignature);
+                log.debug("[@CacheEvict] Cache evicted: cacheName={}, key={}, method={}",
+                        annotation.cacheName(), key, methodSignature);
             }
             
             // 执行方法
@@ -284,20 +302,21 @@ public class CompositeAspect extends AbstractCacheAspect {
             
         } catch (Exception e) {
             recordException(annotation.cacheName());
-            throw AnnotationExceptionFactory.cacheOperationFailed("@CacheEvict", methodSignature, "evict", e);
+            throw AnnotationExceptionFactory.cacheOperationFailed(
+                    "@CacheEvict", methodSignature, "evict", e);
         } finally {
             recordLatency(annotation.cacheName(), System.nanoTime() - startTime);
         }
     }
     
     /**
-     * 处理 @Caches 注解（组合注解）
+     * 处理@Caches 注解（组合注解）
      * 
      * <p>执行顺序：
      * <ol>
-     *   <li>执行所有 @CacheEvict 注解</li>
-     *   <li>执行所有 @CachePut 注解</li>
-     *   <li>执行所有 @CacheAble 注解</li>
+     *   <li>执行所有@CacheEvict注解</li>
+     *   <li>执行所有@CachePut注解</li>
+     *   <li>执行所有@CacheAble注解</li>
      * </ol>
      * 
      * <p>注意：方法只执行一次，多个注解共享方法结果。
@@ -315,10 +334,10 @@ public class CompositeAspect extends AbstractCacheAspect {
             return joinPoint.proceed();
         }
         
-        // @Caches 语义：目标方法只执行一次，结果在各子注解间共享。
-        // 注意：与单独的 @CacheAble（read-through，命中则不执行方法）不同，在 @Caches 中方法总会执行
-        //（因为常与 Evict/Put 混用），故此处 @CacheAble 按"把方法结果写入其 key"处理（等同 put）。
-        // 这样修复了旧实现的两个缺陷：含 Evict/Put 时 @CacheAble 永不写缓存、以及多个 @CacheAble 只处理第一个。
+        // @Caches语义：目标方法只执行一次，结果在各子注解间共享。
+        // 注意：与单独的@CacheAble（read-through，命中则不执行方法）不同，在@Caches中方法总会执行
+        //（因为常与Evict/Put混用），故此处@CacheAble按"把方法结果写入其key"处理（等同put）。
+        // 这样修复了旧实现的两个缺陷：含Evict/Put时@CacheAble永不写缓存、以及多个@CacheAble只处理第一个。
         Object result = joinPoint.proceed();
 
         Object[] args = joinPoint.getArgs();
@@ -327,7 +346,7 @@ public class CompositeAspect extends AbstractCacheAspect {
         // 1.先处理@CacheEvict（清理旧值）
         for (CacheEvict evict : annotation.cacheEvict()) {
             try {
-                handleSingleEvict(evict, method, args, target, result);
+                handleSingleEvict(evict, method, args, target);
             } catch (RuntimeException e) {
                 onSubAnnotationFailure(e, evict.cacheName(), evict.ignoreException(), "@CacheEvict");
             }
@@ -342,7 +361,7 @@ public class CompositeAspect extends AbstractCacheAspect {
             }
         }
 
-        // 3.最后处理 @CacheAble（把方法结果写入其 key）
+        // 3.最后处理@CacheAble（把方法结果写入其key）
         for (CacheAble able : annotation.cacheAble()) {
             try {
                 handleSingleCacheAblePut(able, method, args, target, result);
@@ -355,13 +374,14 @@ public class CompositeAspect extends AbstractCacheAspect {
     }
 
     /**
-     * {@code @Caches} 内单个子注解执行失败时的统一处理（A1-2 遗漏的第 3 点）。
+     * {@code @Caches} 内单个子注解执行失败时的统一处理。
      *
      * <p>与单注解路径对齐：记录一次异常指标；{@code ignoreException=true}（默认）时只告警并继续处理
-     * 其余子注解、最终返回方法结果，否则向上抛出。旧实现既无 try/catch 也不读 {@code ignoreException}，
+     * 其余子注解、最终返回方法结果，否则向上抛出。旧实现既无try/catch也不读 {@code ignoreException}，
      * 异常也不会进入指标。
      */
-    private void onSubAnnotationFailure(RuntimeException e, String cacheName, boolean ignoreException, String annotationType) {
+    private void onSubAnnotationFailure(RuntimeException e, String cacheName,
+                                        boolean ignoreException, String annotationType) {
         log.warn("[{}] cache operation failed in @Caches, cacheName={}, ignoreException={}",
                 annotationType, cacheName, ignoreException, e);
         recordException(cacheName);
@@ -371,22 +391,23 @@ public class CompositeAspect extends AbstractCacheAspect {
     }
 
     /**
-     * 处理单个 @CacheAble（用于 @Caches 组合注解）：把已执行的方法结果写入其 key。
+     * 处理单个@CacheAble（用于@Caches组合注解）：把已执行的方法结果写入其key。
      *
-     * <p>在 @Caches 中方法已执行一次，故此处不做 read-through，仅做缓存写入（等同 put），
-     * 保证每个 @CacheAble 都生效、且与 Evict/Put 混用时不被跳过。
+     * <p>在@Caches中方法已执行一次，故此处不做read-through，仅做缓存写入（等同put），
+     * 保证每个@CacheAble都生效、且与Evict/Put混用时不被跳过。
      *
-     * @param annotation CacheAble 注解
+     * @param annotation CacheAble注解
      * @param method 方法对象
      * @param args 方法参数
      * @param target 目标对象
      * @param result 方法返回值
      */
-    private void handleSingleCacheAblePut(CacheAble annotation, Method method, Object[] args, Object target, Object result) {
+    private void handleSingleCacheAblePut(CacheAble annotation, Method method, Object[] args,
+                                          Object target, Object result) {
         String methodSignature = method.getDeclaringClass().getSimpleName() + "." + method.getName();
         AnnotationConfigValidator.validate(annotation, methodSignature);
 
-        // 生成缓存 Key：keyExpr 优先（@Caches 内方法已执行，可引用 #result），否则回退 类名:方法名:参数
+        // 生成缓存Key：keyExpr优先（@Caches内方法已执行，可引用#result），否则回退 类名:方法名:参数
         Object key = resolveKey(annotation.keyExpr(), method, args, target, result, "@CacheAble");
         if (key == null) {
             throw AnnotationExceptionFactory.cacheKeyNull("@CacheAble", methodSignature, key);
@@ -399,9 +420,9 @@ public class CompositeAspect extends AbstractCacheAspect {
     }
 
     /**
-     * 处理单个 @CachePut（用于 @Caches 组合注解）
+     * 处理单个@CachePut（用于@Caches组合注解）
      *
-     * @param annotation CachePut 注解
+     * @param annotation CachePut注解
      * @param method 方法对象
      * @param args 方法参数
      * @param target 目标对象
@@ -411,28 +432,28 @@ public class CompositeAspect extends AbstractCacheAspect {
         String methodSignature = method.getDeclaringClass().getSimpleName() + "." + method.getName();
         AnnotationConfigValidator.validate(annotation, methodSignature);
 
-        // 生成缓存 Key：keyExpr 优先（可引用 #result），否则回退 类名:方法名:参数
+        // 生成缓存Key：keyExpr优先（可引用#result），否则回退 类名:方法名:参数
         Object key = resolveKey(annotation.keyExpr(), method, args, target, result, "@CachePut");
         if (key == null) {
             throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, key);
         }
 
-        Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(), annotation.cacheL1(), annotation.cacheL2());
+        Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(),
+                annotation.cacheL1(), annotation.cacheL2());
         if (cache != null) {
             cache.put(key, result);
         }
     }
     
     /**
-     * 处理单个 @CacheEvict（用于 @Caches 组合注解）
+     * 处理单个@CacheEvict（用于@Caches组合注解）
      *
-     * @param annotation CacheEvict 注解
+     * @param annotation CacheEvict注解
      * @param method 方法对象
      * @param args 方法参数
      * @param target 目标对象
-     * @param result 方法返回值
      */
-    private void handleSingleEvict(CacheEvict annotation, Method method, Object[] args, Object target, Object result) {
+    private void handleSingleEvict(CacheEvict annotation, Method method, Object[] args, Object target) {
         String methodSignature = method.getDeclaringClass().getSimpleName() + "." + method.getName();
         AnnotationConfigValidator.validate(annotation, methodSignature);
         
@@ -444,10 +465,11 @@ public class CompositeAspect extends AbstractCacheAspect {
         if (annotation.removeAll()) {
             cache.clear();
         } else {
-            // 生成缓存 Key：keyExpr 优先，否则回退 类名:方法名:参数
-            Object key = resolveKey(annotation.keyExpr(), method, args, target, null, "@CacheEvict");
+            // 生成缓存Key：keyExpr优先，否则回退 类名:方法名:参数
+            Object key = resolveKey(annotation.keyExpr(), method, args, target,
+                    null, "@CacheEvict");
             if (key == null) {
-                throw AnnotationExceptionFactory.cacheKeyNull("@CacheEvict", methodSignature, key);
+                throw AnnotationExceptionFactory.cacheKeyNull("@CacheEvict", methodSignature, null);
             }
             cache.evict(key);
         }
@@ -459,7 +481,7 @@ public class CompositeAspect extends AbstractCacheAspect {
      * <p>如果缓存不存在，根据注解配置动态创建缓存实例。
      * 
      * @param cacheName 缓存名称
-     * @param annotation CacheAble 注解（可为 null）
+     * @param annotation CacheAble注解（可为null）
      * @return 缓存实例
      */
     private Cache getOrCreateCache(String cacheName, CacheAble annotation) {
@@ -470,12 +492,12 @@ public class CompositeAspect extends AbstractCacheAspect {
     }
 
     /**
-     * 获取或创建缓存（通用版，供 @CachePut/@CacheEvict 复用，避免缓存缺失时空指针）。
+     * 获取或创建缓存（通用版，供@CachePut/@CacheEvict复用，避免缓存缺失时空指针）。
      *
      * @param cacheName 缓存名称
      * @param cacheMode 缓存模式
-     * @param l1        L1 配置（可为 null，使用默认）
-     * @param l2        L2 配置（可为 null，使用默认）
+     * @param l1        L1配置（可为null，使用默认）
+     * @param l2        L2配置（可为null，使用默认）
      */
     private Cache getOrCreateCache(String cacheName, CacheModeEnum cacheMode, Cache_L1 l1, Cache_L2 l2) {
         Cache cache = getCache(cacheName);
@@ -489,31 +511,31 @@ public class CompositeAspect extends AbstractCacheAspect {
     /**
      * 构建缓存设置
      * 
-     * <p>根据 @CacheAble 注解配置构建 CacheSetting 对象。
+     * <p>根据@CacheAble注解配置构建CacheSetting对象。
      * 
      * <p>支持的模式：
      * <ul>
-     *   <li>L1 模式：只配置 L1（本地缓存）</li>
-     *   <li>L2 模式：只配置 L2（Redis 缓存）</li>
-     *   <li>L1_L2 模式：同时配置 L1 和 L2（默认）</li>
+     *   <li>L1模式：只配置L1（本地缓存）</li>
+     *   <li>L2模式：只配置L2（Redis缓存）</li>
+     *   <li>L1_L2模式：同时配置L1和L2（默认）</li>
      * </ul>
      * 
      * <p>配置优先级：
      * <ol>
-     *   <li>优先使用注解中的 cacheMode 配置</li>
-     *   <li>如果未配置 cacheMode，根据 Cache_L1 和 Cache_L2 的配置推断</li>
-     *   <li>如果都未配置，使用默认 L1_L2 模式</li>
+     *   <li>优先使用注解中的cacheMode配置</li>
+     *   <li>如果未配置cacheMode，根据Cache_L1和Cache_L2的配置推断</li>
+     *   <li>如果都未配置，使用默认L1_L2模式</li>
      * </ol>
      *
      * @param cacheMode 缓存模式
-     * @param l1        L1 配置（可为 null，使用默认）
-     * @param l2        L2 配置（可为 null，使用默认）
+     * @param l1        L1配置（可为null，使用默认）
+     * @param l2        L2配置（可为null，使用默认）
      * @return CacheSetting 配置对象
      */
     private CacheSetting buildCacheSetting(CacheModeEnum cacheMode, Cache_L1 l1, Cache_L2 l2) {
         CacheSetting setting = new CacheSetting();
 
-        // L1 配置
+        // L1配置
         boolean hasL1Config = l1 != null;
         if (hasL1Config) {
             L1CacheSetting l1Setting = new L1CacheSetting();
@@ -521,12 +543,12 @@ public class CompositeAspect extends AbstractCacheAspect {
             l1Setting.setMaximumSize(l1.maximumSize());
             l1Setting.setExpireTime((long) l1.TTL());
             l1Setting.setExpireTimeUnit(l1.timeUnit());
-            // 过期模式：WRITE（写后过期，默认）/ ACCESS（访问后过期），透传到 L1 provider 的 expireAfter* 策略
+            // 过期模式：WRITE（写后过期，默认）/ ACCESS（访问后过期），透传到L1 provider的expireAfter*策略
             l1Setting.setCacheExpireModeEnum(l1.expireMode());
             setting.setL1CacheSetting(l1Setting);
         }
 
-        // L2 配置
+        // L2配置
         boolean hasL2Config = l2 != null;
         if (hasL2Config) {
             L2CacheSetting l2Setting = new L2CacheSetting();
@@ -546,11 +568,11 @@ public class CompositeAspect extends AbstractCacheAspect {
             setting.setL2CacheSetting(l2Setting);
         }
 
-        // 优先使用注解中的 cacheMode 配置
+        // 优先使用注解中的cacheMode配置
         if (cacheMode != null) {
             setting.setCacheModeEnum(cacheMode);
 
-            // 如果 cacheMode 是 L1_L2 或 L1，但没有配置 L1，则使用默认 L1 配置
+            // 如果cacheMode是L1_L2或L1，但没有配置L1，则使用默认L1配置
             if ((cacheMode == CacheModeEnum.L1 || cacheMode == CacheModeEnum.L1_L2) && !hasL1Config) {
                 L1CacheSetting defaultL1 = new L1CacheSetting();
                 defaultL1.setInitialCapacity(10);
@@ -560,7 +582,7 @@ public class CompositeAspect extends AbstractCacheAspect {
                 setting.setL1CacheSetting(defaultL1);
             }
 
-            // 如果 cacheMode 是 L1_L2 或 L2，但没有配置 L2，则使用默认 L2 配置
+            // 如果cacheMode是L1_L2或L2，但没有配置L2，则使用默认L2配置
             if ((cacheMode == CacheModeEnum.L2 || cacheMode == CacheModeEnum.L1_L2) && !hasL2Config) {
                 L2CacheSetting defaultL2 = new L2CacheSetting();
                 defaultL2.setExpireTime(300L);

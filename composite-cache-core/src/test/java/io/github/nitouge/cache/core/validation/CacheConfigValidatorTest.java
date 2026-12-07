@@ -10,15 +10,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * {@link CacheConfigValidator} 回归测试。
  *
- * <p>C12-1：移除冗余的 validateCacheType 与死分支后，默认 L1_L2 配置仍应校验通过。
- * <p>C12-5：新增数值/降级/抖动/布隆字段的范围校验。
+ * <p>移除冗余的validateCacheType与死分支后，默认L1_L2配置仍应校验通过。
+ * <p>新增数值/降级/抖动/布隆字段的范围校验。
  *
  */
 public class CacheConfigValidatorTest {
 
     @Test
     public void defaultConfig_shouldPass() {
-        // 默认 L1_L2（CAFFEINE + REDIS）+ 各默认值均合法
+        // 默认L1_L2（CAFFEINE + REDIS）+ 各默认值均合法
         assertThatCode(() -> CacheConfigValidator.validate(new CacheConfig())).doesNotThrowAnyException();
     }
 
@@ -31,13 +31,13 @@ public class CacheConfigValidatorTest {
     }
 
     /**
-     * 逻辑过期物理 TTL 倍数语义（C12-5）：
+     * 逻辑过期物理TTL倍数语义：
      * <ul>
-     *   <li>0 = 不设置物理 TTL（完全依赖逻辑过期），合法</li>
-     *   <li>&gt;= 1 = 物理 TTL = 逻辑 TTL × factor，合法</li>
+     *   <li>0 = 不设置物理TTL（完全依赖逻辑过期），合法</li>
+     *   <li>&gt;= 1 = 物理TTL = 逻辑TTL × factor，合法</li>
      *   <li>&lt; 0 = 非法</li>
      * </ul>
-     * 用例只断言负数被拒绝；0 是合法取值，不能再期望抛异常（旧用例与实现漂移导致必红）。
+     * 用例只断言负数被拒绝；0是合法取值，不能再期望抛异常。
      */
     @Test
     public void negativeLogicalExpireFactor_shouldThrow() {

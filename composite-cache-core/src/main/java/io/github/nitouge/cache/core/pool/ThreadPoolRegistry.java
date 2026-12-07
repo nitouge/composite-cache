@@ -17,9 +17,9 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 线程池注册中心：按名称管理隔离的业务线程池，自动透传 MDC 上下文。
+ * 线程池注册中心：按名称管理隔离的业务线程池，自动透传MDC上下文。
  *
- * <p>同一 poolName 只会创建一个实例（首次调用的参数生效），后续相同名称的调用
+ * <p>同一poolName只会创建一个实例（首次调用的参数生效），后续相同名称的调用
  * 直接返回已有实例。若需不同配置请使用不同名称。</p>
  *
  * <h3>使用示例</h3>
@@ -53,7 +53,7 @@ public final class ThreadPoolRegistry {
         // 工具类禁止实例化
     }
 
-    // ==================== 公共 API ====================
+    // ==================== 公共API ====================
 
     /** 获取默认线程池 */
     public static ThreadPoolExecutor getPool() {
@@ -62,8 +62,13 @@ public final class ThreadPoolRegistry {
 
     /** 按名称获取线程池（使用默认配置） */
     public static ThreadPoolExecutor getPool(String poolName) {
-        return getPool(poolName, DEFAULT_CORE_POOL_SIZE, DEFAULT_MAXIMUM_POOL_SIZE,
-                DEFAULT_KEEPALIVE_SECONDS, DEFAULT_QUEUE_CAPACITY);
+        return getPool(
+                poolName,
+                DEFAULT_CORE_POOL_SIZE,
+                DEFAULT_MAXIMUM_POOL_SIZE,
+                DEFAULT_KEEPALIVE_SECONDS,
+                DEFAULT_QUEUE_CAPACITY
+        );
     }
 
     /** 按名称获取线程池（自定义配置） */
@@ -79,8 +84,8 @@ public final class ThreadPoolRegistry {
     /**
      * 按名称获取或创建线程池（完整参数）。
      *
-     * <p><b>注意：</b>同一 poolName 仅首次调用时以传入参数创建，后续调用直接返回已有实例，
-     * 传入的参数将被忽略。如需不同配置请使用不同 poolName。</p>
+     * <p><b>注意：</b>同一poolName仅首次调用时以传入参数创建，后续调用直接返回已有实例，
+     * 传入的参数将被忽略。如需不同配置请使用不同poolName。</p>
      *
      * @param poolName         线程池名称，不可为空
      * @param corePoolSize     核心线程数
@@ -88,7 +93,7 @@ public final class ThreadPoolRegistry {
      * @param keepAliveSeconds 非核心线程空闲存活时间（秒）
      * @param queueCapacity    工作队列容量
      * @param handler          拒绝策略
-     * @return 对应的 ThreadPoolExecutor 实例
+     * @return 对应的ThreadPoolExecutor实例
      */
     public static ThreadPoolExecutor getPool(String poolName,
                                              int corePoolSize,
@@ -112,14 +117,14 @@ public final class ThreadPoolRegistry {
                     new DaemonThreadFactory(name + "-task-"),
                     handler
             );
-            // 重写 execute 以自动透传 MDC，与 MdcForkJoinPool 保持一致
+            // 重写execute以自动透传MDC，与MdcForkJoinPool保持一致
             return new MdcThreadPoolExecutor(executor);
         });
     }
 
     /**
      * 优雅关闭所有已注册的线程池。
-     * <p>建议在应用 ShutdownHook 或 Spring {@code @PreDestroy} 中调用。</p>
+     * <p>建议在应用ShutdownHook或Spring {@code @PreDestroy} 中调用。</p>
      */
     public static void shutdownAll() {
         POOL_MAP.forEach((name, pool) -> {
@@ -128,11 +133,11 @@ public final class ThreadPoolRegistry {
         });
     }
 
-    // ==================== 内部 MDC 代理 Executor ====================
+    // ==================== 内部MDC代理Executor ====================
 
     /**
-     * 轻量代理：仅拦截 {@link #execute(Runnable)} 注入 MDC，其余操作委托给原始 Executor。
-     * <p>继承 ThreadPoolExecutor 是为了保持类型兼容（调用方可能依赖 TPE 特有方法如 setCorePoolSize）。</p>
+     * 轻量代理：仅拦截 {@link #execute(Runnable)} 注入MDC，其余操作委托给原始Executor。
+     * <p>继承ThreadPoolExecutor是为了保持类型兼容（调用方可能依赖TPE特有方法如setCorePoolSize）。</p>
      */
     private static final class MdcThreadPoolExecutor extends ThreadPoolExecutor {
 
@@ -150,7 +155,7 @@ public final class ThreadPoolRegistry {
             delegate.execute(new RunnableMdcWrapper(command));
         }
 
-        // ---- 以下全部委托，保持 ThreadPoolExecutor API 完整可用 ----
+        // ---- 以下全部委托，保持ThreadPoolExecutor API完整可用 ----
 
         @Override
         public void shutdown() {
@@ -274,7 +279,7 @@ public final class ThreadPoolRegistry {
 
         @Override
         public void rejectedExecution(Runnable r, ThreadPoolExecutor e) {
-            // 不再 instanceof 检查具体 Wrapper 类型，统一打印任务描述
+            // 不再instanceof检查具体Wrapper类型，统一打印任务描述
             String taskDesc = (r != null) ? r.toString() : "null";
             log.warn("[{}][队列溢出] rejected task={}, executor=[core={}, active={}, queue={}, completed={}]",
                     poolName, taskDesc,

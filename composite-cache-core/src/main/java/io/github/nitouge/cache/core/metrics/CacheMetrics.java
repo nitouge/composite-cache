@@ -87,15 +87,15 @@ public class CacheMetrics implements CacheMetricsRecorder {
     private final Map<String, Counter> exceptionCounters = new ConcurrentHashMap<>();
 
     /**
-     * cache.size Gauge 引用（按 cacheName）。
+     * cache.size Gauge引用（按cacheName）。
      *
-     * <p>持有引用是 {@link #clear(String)} 能真正反注册 Gauge 的前提——Micrometer 的
-     * {@code registry.remove(meter)} 需要 meter 实例，仅从本地 Map 移除引用会让 Gauge 残留在注册表中泄漏。
+     * <p>持有引用是 {@link #clear(String)} 能真正反注册Gauge的前提——Micrometer的
+     * {@code registry.remove(meter)} 需要meter实例，仅从本地Map移除引用会让Gauge残留在注册表中泄漏。
      */
     private final Map<String, Gauge> sizeGauges = new ConcurrentHashMap<>();
 
     /**
-     * cache.capacity Gauge 引用（按 cacheName，理由同 {@link #sizeGauges}）。
+     * cache.capacity Gauge引用（按cacheName，理由同 {@link #sizeGauges}）。
      */
     private final Map<String, Gauge> capacityGauges = new ConcurrentHashMap<>();
 
@@ -244,7 +244,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
     }
 
     /**
-     * 记录一次回源加载（L2 未命中回源 DB）的耗时与成败。
+     * 记录一次回源加载（L2未命中回源DB）的耗时与成败。
      */
     @Override
     public void recordLoad(String cacheName, long duration, TimeUnit unit, boolean success) {
@@ -296,7 +296,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
                 .tag("cache", cacheName)
                 .description("Cache size")
                 .register(registry);
-        // 保存引用，供 clear(cacheName) 反注册，避免 Gauge 常量残留
+        // 保存引用，供clear(cacheName) 反注册，避免Gauge常量残留
         sizeGauges.put(cacheName, gauge);
     }
 
@@ -360,21 +360,21 @@ public class CacheMetrics implements CacheMetricsRecorder {
             return;
         }
         String prefix = cacheName + ":";
-        // hit/latency/load/exception 计数器按 "cacheName:xxx" 分桶（旧实现用 remove(cacheName) 永远删不掉）；
-        // miss/eviction 按 cacheName 直接分桶。移除映射的同时从 registry 注销对应 meter，避免 counter/timer 泄漏。
+        // hit/latency/load/exception计数器按"cacheName:xxx"分桶（旧实现用remove(cacheName) 永远删不掉）；
+        // miss/eviction按cacheName直接分桶。移除映射的同时从registry注销对应meter，避免counter/timer泄漏。
         removeByPrefix(hitCounters, prefix);
         removeByPrefix(latencyTimers, prefix);
         removeByPrefix(loadTimers, prefix);
         removeByPrefix(exceptionCounters, prefix);
         removeExact(missCounters, cacheName);
         removeExact(evictionCounters, cacheName);
-        // Gauge 注册时已保存引用，这里一并反注册（旧实现只删本地引用，meter 会残留在 registry 中）
+        // Gauge注册时已保存引用，这里一并反注册（旧实现只删本地引用，meter会残留在registry中）
         removeExact(sizeGauges, cacheName);
         removeExact(capacityGauges, cacheName);
     }
 
     /**
-     * 移除 key 以指定前缀开头的所有 meter，并从 registry 注销，避免泄漏。
+     * 移除key以指定前缀开头的所有meter，并从registry注销，避免泄漏。
      */
     private void removeByPrefix(Map<String, ? extends io.micrometer.core.instrument.Meter> meters, String prefix) {
         meters.entrySet().removeIf(entry -> {
@@ -387,7 +387,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
     }
 
     /**
-     * 按精确 key 移除一个 meter，并从 registry 注销。
+     * 按精确key移除一个meter，并从registry注销。
      */
     private void removeExact(Map<String, ? extends io.micrometer.core.instrument.Meter> meters, String key) {
         io.micrometer.core.instrument.Meter meter = meters.remove(key);

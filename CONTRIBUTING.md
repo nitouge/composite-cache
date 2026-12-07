@@ -17,7 +17,7 @@
 
 ## 行为准则
 
-本项目及所有参与者受 [Composite Cache 行为准则](CODE_OF_CONDUCT.md) 约束。参与本项目即表示您同意遵守该准则。
+参与本项目即表示您同意遵守开源社区通行的行为准则：尊重他人、接受建设性意见。
 
 ## 如何贡献
 
@@ -31,7 +31,7 @@
 - **描述您观察到的行为和期望的行为**
 - **包含环境详情**（Java 版本、Spring Boot 版本等）
 
-创建新 Issue 时请使用 [Bug 报告模板](.github/ISSUE_TEMPLATE/bug_report.md)。
+创建新 Issue 时请按上述要点填写标题与正文。
 
 ### 建议新功能
 
@@ -42,7 +42,7 @@
 - **解释为什么这个功能有用**
 - **提供使用示例**
 
-建议新功能时请使用[功能请求模板](.github/ISSUE_TEMPLATE/feature_request.md)。
+建议新功能时请在 Issue 标题中标注 `[Feature]`，并按上述要点描述。
 
 ### 提交 Pull Request
 
@@ -60,7 +60,8 @@
 
 - JDK 8 或更高版本
 - Maven 3.6+
-- Redis 6+（用于集成测试）
+- Redis 6+（运行演示工程时需要）
+- Docker（集成测试用 Testcontainers，无 Docker 时自动跳过）
 - Git
 
 ### 搭建步骤
@@ -79,18 +80,19 @@ mvn clean install
 # 运行测试
 mvn test
 
-# 运行集成测试（需要 Redis）
-mvn verify -P integration-test
+# 运行集成测试（Testcontainers 自动拉起 Redis 容器，需 Docker；无 Docker 时该类自动跳过）
+mvn verify
 ```
 
 ### 项目结构
 
 ```
 composite-cache/
-├── composite-cache-annotation/      # 注解模块
-├── composite-cache-core/           # 核心模块
-├── composite-cache-spring-boot-starter/  # Spring Boot Starter
-└── composite-cache-test/           # 测试模块
+├── composite-cache-annotation/          # 注解模块
+├── composite-cache-core/                # 核心模块
+├── composite-cache-spring-boot-starter/ # Spring Boot Starter
+├── composite-cache-test/                # 演示 / 测试模块（不发布）
+└── composite-cache-benchmark/           # JMH 基准模块（不发布）
 ```
 
 ## 代码规范
@@ -109,8 +111,7 @@ composite-cache/
 
 ### 代码质量
 
-- **运行 Checkstyle**：`mvn checkstyle:check`
-- **运行 SpotBugs**：`mvn spotbugs:check`
+- **提交前自测**：`mvn clean verify` 通过（编译 + 全部单测；当前未配置 Checkstyle/SpotBugs 插件）
 - **无编译警告**：提交前修复所有警告
 
 ### 最佳实践
@@ -193,14 +194,11 @@ public class CacheIntegrationTest {
 # 运行单元测试
 mvn test
 
-# 运行集成测试
-mvn verify -P integration-test
+# 运行全部测试（含 Testcontainers 集成测试，需 Docker）
+mvn verify
 
 # 运行特定测试
 mvn test -Dtest=CacheTest
-
-# 生成覆盖率报告
-mvn jacoco:report
 ```
 
 ## 文档规范
@@ -226,14 +224,14 @@ mvn jacoco:report
 ```markdown
 ## [1.1.0] - 2026-01-18
 
-### ✨ Added
+### Added
 - 使用 Micrometer 添加监控支持
 - 添加健康检查端点
 
-### 📝 Changed
+### Changed
 - 改进错误消息
 
-### 🐛 Fixed
+### Fixed
 - 修复缓存同步问题
 ```
 

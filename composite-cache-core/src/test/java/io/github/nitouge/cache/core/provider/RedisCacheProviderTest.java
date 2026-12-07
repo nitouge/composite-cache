@@ -12,11 +12,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 /**
- * Provider 装配的 fail-fast 回归测试（C5-3 / C5-5）。
+ * Provider装配的fail-fast回归测试。
  *
- * <p>要点：无 RedissonClient 时由 {@link CacheProviderHolder} 不创建 L2 provider 并统一降级；
- * 而"直接 new RedisCacheProvider 但忘记注入 client"属于装配错误，必须 fail-fast，
- * 而不是返回 null 让上层在更晚的位置 NPE。
+ * <p>要点：无RedissonClient时由 {@link CacheProviderHolder} 不创建L2 provider并统一降级；
+ * 而"直接new RedisCacheProvider但忘记注入client"属于装配错误，必须fail-fast，
+ * 而不是返回null让上层在更晚的位置NPE。
  */
 public class RedisCacheProviderTest {
 

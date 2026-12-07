@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>失败记录：删除失败时记录到Redis List</li>
  *   <li>定时补偿：每分钟重试失败的删除操作</li>
- *   <li>最大重试：失败累计达到 {@code maxRetryCount}（默认 10）次后放弃，避免无限重试</li>
+ *   <li>最大重试：失败累计达到 {@code maxRetryCount}（默认10）次后放弃，避免无限重试</li>
  *   <li>监控告警：记录失败次数，触发告警</li>
  * </ul>
  * 
@@ -42,14 +42,14 @@ public class CacheDeleteCompensation implements AutoCloseable {
     private final RedissonClient redissonClient;
 
     /**
-     * 缓存管理器（用于补偿重试时执行真正的 evict）。
-     * <p>采用 setter 注入以打破与 CacheManager 之间的循环依赖。
+     * 缓存管理器（用于补偿重试时执行真正的evict）。
+     * <p>采用setter注入以打破与CacheManager之间的循环依赖。
      */
     @Setter
     private CacheManager cacheManager;
 
     /**
-     * 失败记录队列 Key（底层为 Redis List，使用 {@link RQueue} 的原子 poll/add 消费，支持多实例安全补偿）
+     * 失败记录队列Key（底层为Redis List，使用 {@link RQueue} 的原子poll/add消费，支持多实例安全补偿）
      */
     private static final String FAILED_DELETE_LIST = "cache:failed:delete";
 
@@ -59,14 +59,14 @@ public class CacheDeleteCompensation implements AutoCloseable {
     private final int maxRetryCount;
 
     /**
-     * 补偿任务调度器（自带守护线程，无需宿主应用开启 @EnableScheduling）
+     * 补偿任务调度器（自带守护线程，无需宿主应用开启@EnableScheduling）
      */
     private final ScheduledExecutorService scheduler;
 
     /**
      * 创建删除失败补偿器，并启动后台补偿任务。
      *
-     * @param redissonClient          Redisson 客户端（可为 null，此时仅退化为不记录）
+     * @param redissonClient          Redisson客户端（可为null，此时仅退化为不记录）
      * @param maxRetryCount           最大重试次数
      * @param compensateIntervalSeconds 补偿任务执行间隔（秒）
      */
@@ -136,7 +136,7 @@ public class CacheDeleteCompensation implements AutoCloseable {
             record.setFailTime(System.currentTimeMillis());
             record.setRetryCount(0);
             
-            // 写入 Redis 队列（FIFO，底层 List）
+            // 写入Redis队列（FIFO，底层List）
             RQueue<DeleteFailureRecord> queue = redissonClient.getQueue(FAILED_DELETE_LIST);
             queue.add(record);
             
@@ -170,8 +170,8 @@ public class CacheDeleteCompensation implements AutoCloseable {
             int giveUpCount = 0;
 
             // 仅处理本轮快照数量：失败记录会被重新入队尾，限制次数避免本轮无限循环。
-            // poll() 为原子操作（底层 LPOP），多个应用实例并发补偿时各自取到不同记录，从根本上消除
-            // 旧实现 get(0)+remove(0) 非原子带来的跨实例竞争（重复处理 / 误删队首他人记录）。
+            // poll()为原子操作（底层LPOP），多个应用实例并发补偿时各自取到不同记录，从根本上消除
+            // 旧实现get(0)+remove(0)非原子带来的跨实例竞争（重复处理 / 误删队首他人记录）。
             for (int i = 0; i < size; i++) {
                 DeleteFailureRecord record = queue.poll();
                 if (record == null) {
@@ -182,13 +182,13 @@ public class CacheDeleteCompensation implements AutoCloseable {
                     // 重试删除
                     Cache cache = cacheManager.getCache(record.getCacheName());
                     if (cache == null) {
-                        // 缓存不存在：记录已被 poll 取出，直接丢弃
+                        // 缓存不存在：记录已被poll取出，直接丢弃
                         log.warn("Cache not found, drop record, cacheName={}", record.getCacheName());
                         continue;
                     }
 
-                    // 重试删除：组合缓存直接删 L2，绕过 CompositeCache 的"吞异常 + 重新记录 retryCount=0"
-                    // 逻辑，否则 evict 永不抛错 → 补偿永远"假成功"、retryCount/maxRetry 永不推进（C9-1）
+                    // 重试删除：组合缓存直接删L2，绕过CompositeCache的"吞异常 + 重新记录retryCount=0"
+                    // 逻辑，否则evict永不抛错 → 补偿永远"假成功"、retryCount/maxRetry永不推进
                     if (cache instanceof CompositeCache) {
                         ((CompositeCache) cache).evictL2Only(record.getKey());
                     } else {
@@ -204,13 +204,13 @@ public class CacheDeleteCompensation implements AutoCloseable {
                     record.setLastRetryTime(System.currentTimeMillis());
 
                     if (record.getRetryCount() >= maxRetryCount) {
-                        // 超过最大重试次数，放弃（记录已被 poll 取出）
+                        // 超过最大重试次数，放弃（记录已被poll取出）
                         giveUpCount++;
                         log.error("Max retry exceeded, give up, cacheName={}, key={}, retryCount={}/{}",
                             record.getCacheName(), record.getKey(), record.getRetryCount(), maxRetryCount, e);
 
                         // 扩展点：达到最大重试仍失败的脏数据，可在此对接告警系统（钉钉/邮件/短信）。
-                        // 框架默认仅记录 error 日志，由接入方按需扩展。
+                        // 框架默认仅记录error日志，由接入方按需扩展。
 
                     } else {
                         // 重新入队尾，等待下次补偿；入队自身失败则单独告警，避免静默丢失待补偿记录
@@ -275,7 +275,7 @@ public class CacheDeleteCompensation implements AutoCloseable {
     }
     
     /**
-     * 关闭补偿调度器（由 Spring 在销毁 Bean 时自动调用）。
+     * 关闭补偿调度器（由Spring在销毁Bean时自动调用）。
      */
     @Override
     public void close() {

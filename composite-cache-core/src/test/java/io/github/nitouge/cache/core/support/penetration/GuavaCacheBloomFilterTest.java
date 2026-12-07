@@ -48,7 +48,7 @@ public class GuavaCacheBloomFilterTest {
                 falsePositives++;
             }
         }
-        // 真实误判率 ~1%，给宽松上界，证明确实在过滤（而非恒为 true）
+        // 真实误判率~1%，给宽松上界，证明确实在过滤（而非恒为true）
         assertThat(falsePositives).isLessThan(n / 5);
     }
 

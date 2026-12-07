@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.concurrent.ScheduledExecutorService;
@@ -43,14 +44,16 @@ public class CompositeCacheConsistencyTest {
 
     private CompositeCache newCache(CacheConfig.ConsistencyConfig consistency) {
         when(l1Cache.isLoadingCache()).thenReturn(false);
-        // 部分用例（L2 删除失败且补偿关闭）会在调用 getConsistency() 前短路，故用 lenient 避免严格存根告警
-        org.mockito.Mockito.lenient().when(cacheConfig.getConsistency()).thenReturn(consistency);
+        // 部分用例（L2删除失败且补偿关闭）会在调用getConsistency()前短路，故用lenient避免严格存根告警
+        Mockito.lenient()
+                .when(cacheConfig.getConsistency())
+                .thenReturn(consistency);
         return new CompositeCache("testCache", cacheConfig, l1Cache, l2Cache);
     }
 
     @BeforeEach
     public void setUp() {
-        // 各用例自行构建 CompositeCache 以注入不同的一致性配置
+        // 各用例自行构建CompositeCache以注入不同的一致性配置
     }
 
     @Test
@@ -60,18 +63,19 @@ public class CompositeCacheConsistencyTest {
                 .setDelayedDoubleDeleteMillis(500L);
         CompositeCache cache = newCache(consistency);
 
-        ScheduledExecutorService scheduler = org.mockito.Mockito.mock(ScheduledExecutorService.class);
+        ScheduledExecutorService scheduler = Mockito.mock(ScheduledExecutorService.class);
         cache.setConsistencyScheduler(scheduler);
 
         cache.evict("k1");
 
-        // 立即删除：L2 在前，L1 在后，各一次
+        // 立即删除：L2在前，L1在后，各一次
         verify(l2Cache, times(1)).evict("k1");
         verify(l1Cache, times(1)).evict("k1");
 
         // 捕获延迟任务并执行，验证发生第二次删除
         ArgumentCaptor<Runnable> taskCaptor = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler, times(1)).schedule(taskCaptor.capture(), eq(500L), eq(TimeUnit.MILLISECONDS));
+        verify(scheduler, times(1))
+                .schedule(taskCaptor.capture(), eq(500L), eq(TimeUnit.MILLISECONDS));
 
         taskCaptor.getValue().run();
 
@@ -84,7 +88,7 @@ public class CompositeCacheConsistencyTest {
         CacheConfig.ConsistencyConfig consistency = new CacheConfig.ConsistencyConfig(); // 默认全关
         CompositeCache cache = newCache(consistency);
 
-        ScheduledExecutorService scheduler = org.mockito.Mockito.mock(ScheduledExecutorService.class);
+        ScheduledExecutorService scheduler = Mockito.mock(ScheduledExecutorService.class);
         cache.setConsistencyScheduler(scheduler);
 
         cache.evict("k1");
@@ -96,11 +100,10 @@ public class CompositeCacheConsistencyTest {
 
     @Test
     public void evict_whenL2FailsAndCompensationEnabled_shouldRecordAndNotThrow() {
-        CacheConfig.ConsistencyConfig consistency = new CacheConfig.ConsistencyConfig()
-                .setDeleteCompensation(true);
+        CacheConfig.ConsistencyConfig consistency = new CacheConfig.ConsistencyConfig().setDeleteCompensation(true);
         CompositeCache cache = newCache(consistency);
 
-        CacheDeleteCompensation compensation = org.mockito.Mockito.mock(CacheDeleteCompensation.class);
+        CacheDeleteCompensation compensation = Mockito.mock(CacheDeleteCompensation.class);
         cache.setDeleteCompensation(compensation);
 
         doThrow(new RuntimeException("redis down")).when(l2Cache).evict("k1");
@@ -109,7 +112,7 @@ public class CompositeCacheConsistencyTest {
         cache.evict("k1");
 
         verify(compensation, times(1)).recordDeleteFailure("testCache", "k1");
-        // L1 仍应被删除
+        // L1仍应被删除
         verify(l1Cache, times(1)).evict("k1");
     }
 

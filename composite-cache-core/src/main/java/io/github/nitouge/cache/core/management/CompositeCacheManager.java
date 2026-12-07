@@ -16,6 +16,8 @@ import io.github.nitouge.cache.core.schedule.ExpiredCacheRefreshSupport;
 import io.github.nitouge.cache.core.schedule.NullValueClearSupport;
 import io.github.nitouge.cache.core.support.penetration.CacheBloomFilter;
 import io.github.nitouge.cache.core.metrics.CacheMetricsRecorder;
+import io.github.nitouge.cache.core.sync.EnhancedRedisCacheSyncPolicy;
+import io.github.nitouge.cache.core.sync.RedisCacheSyncPolicy;
 import io.github.nitouge.cache.core.sync.listener.CacheMessageListener;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -30,10 +32,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 
 /**
- * 中央缓存管理器：按 cacheName 懒加载式动态创建并缓存各 {@link Cache} 实例，
- * 并为新建缓存按其实际类型注入 metrics 记录器、一致性（延迟双删调度 + 删除补偿）与布隆过滤器等可选组件。
+ * 中央缓存管理器：按cacheName懒加载式动态创建并缓存各 {@link Cache} 实例，
+ * 并为新建缓存按其实际类型注入metrics记录器、一致性（延迟双删调度 + 删除补偿）与布隆过滤器等可选组件。
  *
- * <p>实现 {@link InitializingBean} 在初始化时启动 L1 的同步策略（注册 RTopic 监听 + 可能的补偿线程），
+ * <p>实现 {@link InitializingBean} 在初始化时启动L1的同步策略（注册RTopic监听 + 可能的补偿线程），
  * 实现 {@link DisposableBean} 在销毁时关闭这些后台资源，避免上下文关闭/重建时监听器与线程泄漏。
  *
  */
@@ -70,8 +72,8 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
     private CacheBloomFilter bloomFilter;
 
     /**
-     * afterPropertiesSet 中实际启动的同步策略（注册了 RTopic 监听 + 可能的补偿调度线程）。
-     * 持有引用以便在 destroy() 时关闭，避免上下文关闭/重建时监听器与线程泄漏。
+     * afterPropertiesSet中实际启动的同步策略（注册了RTopic监听 + 可能的补偿调度线程）。
+     * 持有引用以便在destroy()时关闭，避免上下文关闭/重建时监听器与线程泄漏。
      */
     private CacheSyncPolicy<?> startedSyncPolicy;
 
@@ -83,7 +85,7 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
 
     /**
      * 按需获取缓存：命中容器直接返回；未命中时，仅在配置开启 {@link CacheConfig#isDynamic() dynamic}
-     * 且提供了 cacheSetting 的情况下，原子地创建新缓存并按其实际类型注入可选组件后缓存返回，否则返回 {@code null}。
+     * 且提供了cacheSetting的情况下，原子地创建新缓存并按其实际类型注入可选组件后缓存返回，否则返回 {@code null}。
      */
     @Override
     public Cache getMissingCache(String cacheName, CacheSetting cacheSetting) {
@@ -100,7 +102,7 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
                 CompositeCache compositeCache = (CompositeCache) newCache;
                 if (metricsRecorder != null) {
                     compositeCache.setMetricsRecorder(metricsRecorder);
-                    // 同步注入 L2：LoadingCache 模式下加载器下沉到 L2，由 L2 记录 L2 命中/回源未命中
+                    // 同步注入L2：LoadingCache模式下加载器下沉到L2，由L2记录L2命中/回源未命中
                     if (compositeCache.getL2Cache() instanceof RedissonRBucketCache) {
                         ((RedissonRBucketCache) compositeCache.getL2Cache()).setMetricsRecorder(metricsRecorder);
                     }
@@ -115,14 +117,14 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
                     compositeCache.setBloomFilter(bloomFilter);
                 }
             } else if (newCache instanceof RedissonRBucketCache) {
-                // L2-only 模式：缓存本身即 L2，由其记录 L2 命中/回源未命中
+                // L2-only模式：缓存本身即L2，由其记录L2命中/回源未命中
                 if (metricsRecorder != null) {
                     ((RedissonRBucketCache) newCache).setMetricsRecorder(metricsRecorder);
-                    // L2-only 场景下由其自身记录 cache.load（组合层不存在，不会重复计数）
+                    // L2-only场景下由其自身记录cache.load（组合层不存在，不会重复计数）
                     ((RedissonRBucketCache) newCache).setRecordLoadMetrics(true);
                 }
             } else if (newCache instanceof AbstractL1Cache) {
-                // L1-only 模式：独立 L1 缓存（无组合层），由其自身记录命中/未命中
+                // L1-only模式：独立L1缓存（无组合层），由其自身记录命中/未命中
                 if (metricsRecorder != null) {
                     ((AbstractL1Cache) newCache).setMetricsRecorder(metricsRecorder);
                 }
@@ -140,8 +142,8 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
     }
 
     /**
-     * 启动 L1 provider 上的同步策略：注入全局配置与本机消息监听器（携带 instanceId 以忽略自身广播），
-     * 对 Redis 系策略额外注入 Redisson 客户端，随后 {@code run()} 启动并记录引用以便 {@link #destroy()} 关闭。
+     * 启动L1 provider上的同步策略：注入全局配置与本机消息监听器（携带instanceId以忽略自身广播），
+     * 对策略注入Redisson客户端，随后 {@code run()} 启动并记录引用以便 {@link #destroy()} 关闭。
      */
     @SuppressWarnings("unchecked")
     @Override
@@ -152,8 +154,8 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
             if (cacheSyncPolicy != null) {
                 cacheSyncPolicy.setCacheConfig(cacheConfig);
                 cacheSyncPolicy.setCacheMessageListener(new CacheMessageListener(cacheConfig.getInstanceId(), this));
-                if (cacheSyncPolicy instanceof io.github.nitouge.cache.core.sync.RedisCacheSyncPolicy
-                        || cacheSyncPolicy instanceof io.github.nitouge.cache.core.sync.EnhancedRedisCacheSyncPolicy) {
+                if (cacheSyncPolicy instanceof RedisCacheSyncPolicy
+                        || cacheSyncPolicy instanceof EnhancedRedisCacheSyncPolicy) {
                     ((CacheSyncPolicy<RedissonClient>) cacheSyncPolicy).setActualClient(redissonClient);
                 }
                 cacheSyncPolicy.run();
@@ -163,13 +165,13 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
     }
 
     /**
-     * 关闭由本管理器启动的后台资源：同步策略（RTopic 监听 + 补偿线程）与延迟双删调度器。
-     * <p>由 Spring 在销毁 Bean 时自动调用，避免上下文关闭/刷新时监听器与线程泄漏。
+     * 关闭由本管理器启动的后台资源：同步策略（RTopic监听 + 补偿线程）与延迟双删调度器。
+     * <p>由Spring在销毁Bean时自动调用，避免上下文关闭/刷新时监听器与线程泄漏。
      */
     @Override
     public void destroy() {
-        // 先取消每个缓存注册的周期任务（过期刷新 / NullValue 清理）：动态缓存场景下这些任务由进程级
-        // 共享调度器持有并强引用缓存实例，不取消则任务与其引用的缓存对象永远不会被回收（C14-1）。
+        // 先取消每个缓存注册的周期任务（过期刷新 / NullValue清理）：动态缓存场景下这些任务由进程级
+        // 共享调度器持有并强引用缓存实例，不取消则任务与其引用的缓存对象永远不会被回收。
         for (Cache cache : cacheContainer.values()) {
             closeCacheQuietly(cache);
         }
@@ -183,13 +185,13 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
         if (consistencyScheduler != null) {
             consistencyScheduler.shutdownNow();
         }
-        // 关闭共享的刷新/NullValue 清理调度器，停止其后台守护任务，避免上下文关闭后任务残留（C14-1/C14-2）
+        // 关闭共享的刷新 / NullValue清理调度器，停止其后台守护任务，避免上下文关闭后任务残留
         ExpiredCacheRefreshSupport.shutdown();
         NullValueClearSupport.shutdown();
     }
 
     /**
-     * 释放单个缓存持有的后台资源（组合缓存与其内层 L1）。
+     * 释放单个缓存持有的后台资源（组合缓存与其内层L1）。
      */
     private void closeCacheQuietly(Cache cache) {
         try {

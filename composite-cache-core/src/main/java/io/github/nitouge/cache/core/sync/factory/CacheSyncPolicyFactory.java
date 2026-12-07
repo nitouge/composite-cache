@@ -10,10 +10,10 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
 /**
- * 缓存同步策略工厂：依据同步配置（msgType / enhanced 等）创建跨节点缓存失效广播的 {@link CacheSyncPolicy}。
+ * 缓存同步策略工厂：依据同步配置（msgType / enhanced等）创建跨节点缓存失效广播的 {@link CacheSyncPolicy}。
  *
- * <p>REDIS 默认走可靠版增强策略，KAFKA 走 Kafka 策略；未实现的类型（ROCKETMQ / RABBITMQ）fail-fast 抛出，
- * 避免静默返回 null 导致跨节点不同步。
+ * <p>REDIS默认走可靠版增强策略，KAFKA走Kafka策略；未实现的类型（ROCKETMQ / RABBITMQ）fail-fast抛出，
+ * 避免静默返回null导致跨节点不同步。
  *
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
@@ -22,12 +22,12 @@ public class CacheSyncPolicyFactory {
     /**
      * 依据同步配置创建缓存同步策略。
      *
-     * <p>REDIS 类型默认使用<b>可靠版</b> {@link EnhancedRedisCacheSyncPolicy}
-     * （消息版本门控防乱序 + messageId 去重 + 失败补偿，可选 ACK 确认）；
+     * <p>REDIS类型默认使用<b>可靠版</b> {@link EnhancedRedisCacheSyncPolicy}
+     * （消息版本门控防乱序 + messageId去重 + 失败补偿，可选ACK确认）；
      * 可通过 {@code cacheSyncPolicy.enhanced=false} 回退到基础版 {@link RedisCacheSyncPolicy}。
      *
-     * @param syncConfig 同步策略配置（含 msgType、enhanced、enableAck、maxRetries 等）
-     * @return 同步策略；msgType 为空或不支持时返回 null
+     * @param syncConfig 同步策略配置（含msgType、enhanced、enableAck、maxRetries等）
+     * @return 同步策略；msgType为空或不支持时返回null
      */
     public static CacheSyncPolicy<?> create(CacheConfig.CacheSyncPolicyConfig syncConfig) {
         if (syncConfig == null || syncConfig.getMsgType() == null) {
@@ -45,7 +45,7 @@ public class CacheSyncPolicyFactory {
             case KAFKA:
                 return new KafkaCacheSyncPolicy();
             default:
-                // 快速失败：未实现的类型（ROCKETMQ/RABBITMQ）不再静默返回 null（会导致跨节点静默不同步），
+                // 快速失败：未实现的类型（ROCKETMQ/RABBITMQ）不再静默返回null（会导致跨节点静默不同步），
                 // 显式抛出以暴露配置错误。
                 throw new UnsupportedOperationException("Unsupported cache sync msgType: " + syncConfig.getMsgType()
                         + ". Supported: REDIS, KAFKA. (ROCKETMQ/RABBITMQ are not implemented)");

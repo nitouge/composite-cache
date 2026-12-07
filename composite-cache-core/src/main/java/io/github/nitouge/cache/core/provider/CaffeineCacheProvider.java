@@ -17,9 +17,9 @@ import lombok.extern.slf4j.Slf4j;
 
 
 /**
- * Caffeine 缓存提供者
+ * Caffeine缓存提供者
  *
- * <p>负责创建和配置 Caffeine 缓存实例。
+ * <p>负责创建和配置Caffeine缓存实例。
  *
  */
 @Slf4j
@@ -90,11 +90,11 @@ public class CaffeineCacheProvider extends AbstractCacheProvider<L1Cache, Void> 
     }
 
     /**
-     * 构建原生 Caffeine 缓存对象
+     * 构建原生Caffeine缓存对象
      *
      * @param cacheName 缓存名称
-     * @param l1CacheSetting L1 缓存配置
-     * @param cacheLoader 缓存加载器（可为 null）
+     * @param l1CacheSetting L1缓存配置
+     * @param cacheLoader 缓存加载器（可为null）
      * @param listener 过期监听器
      * @return Caffeine 缓存实例
      */

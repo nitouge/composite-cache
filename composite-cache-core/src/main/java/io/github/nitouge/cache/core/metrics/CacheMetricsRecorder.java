@@ -11,14 +11,14 @@ import java.util.concurrent.TimeUnit;
  *
  * <h3>实现</h3>
  * <ul>
- *   <li>{@link CacheMetrics} —— 基于 Micrometer，对接 Prometheus 等监控系统</li>
+ *   <li>{@link CacheMetrics} —— 基于Micrometer，对接Prometheus等监控系统</li>
  *   <li>{@link CacheStatisticsAggregator} —— 内存聚合 + 定时上报（日志/HTTP）</li>
- *   <li>{@link CompositeCacheMetricsRecorder} —— 扇出到多个 recorder</li>
+ *   <li>{@link CompositeCacheMetricsRecorder} —— 扇出到多个recorder</li>
  *   <li>{@link NoOpCacheMetricsRecorder} —— 关闭监控时的空实现</li>
  * </ul>
  *
  * <h3>记录点</h3>
- * <p>统一在 {@code CompositeCache} 的读写路径记录，注解切面与编程式 API 都经由它，避免重复计数。
+ * <p>统一在 {@code CompositeCache} 的读写路径记录，注解切面与编程式API都经由它，避免重复计数。
  *
  */
 public interface CacheMetricsRecorder {
@@ -31,7 +31,7 @@ public interface CacheMetricsRecorder {
     }
 
     /**
-     * 记录命中（区分级别 L1/L2，null 表示不区分）
+     * 记录命中（区分级别L1/L2，null表示不区分）
      */
     void recordHit(String cacheName, String level);
 
@@ -74,12 +74,12 @@ public interface CacheMetricsRecorder {
     }
 
     /**
-     * 记录某类操作的耗时（get/put/evict 等）
+     * 记录某类操作的耗时（get/put/evict等）
      */
     void recordLatency(String cacheName, String operation, long duration, TimeUnit unit);
 
     /**
-     * 记录一次回源加载（L2 未命中回源 DB）的耗时与成败。默认空实现。
+     * 记录一次回源加载（L2未命中回源DB）的耗时与成败。默认空实现。
      */
     default void recordLoad(String cacheName, long duration, TimeUnit unit, boolean success) {
         // optional

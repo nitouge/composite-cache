@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 组合指标记录器：把每次记录扇出到多个 {@link CacheMetricsRecorder}。
  *
- * <p>典型用法：同时对接 Micrometer（{@link CacheMetrics}）与内存聚合上报
+ * <p>典型用法：同时对接Micrometer（{@link CacheMetrics}）与内存聚合上报
  * （{@link CacheStatisticsAggregator}），一次记录两边都生效，避免业务代码重复调用。
  *
  */

@@ -5,7 +5,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link L2CircuitBreaker} 状态机单元测试（纯逻辑，无 Redis）。
+ * {@link L2CircuitBreaker} 状态机单元测试（纯逻辑，无Redis）。
  *
  */
 public class L2CircuitBreakerTest {
@@ -27,7 +27,7 @@ public class L2CircuitBreakerTest {
         b.onFailure();
         b.onFailure();
         assertThat(b.state()).isEqualTo(L2CircuitBreaker.State.CLOSED);
-        b.onFailure(); // 第 3 次 -> 打开
+        b.onFailure(); // 第3次 -> 打开
         assertThat(b.state()).isEqualTo(L2CircuitBreaker.State.OPEN);
         assertThat(b.allowRequest()).isFalse(); // 窗口内短路
     }
@@ -40,7 +40,7 @@ public class L2CircuitBreakerTest {
         b.onSuccess(); // 重置计数
         b.onFailure();
         b.onFailure();
-        // 重置后仅累计 2 次，未达阈值 3
+        // 重置后仅累计2次，未达阈值3
         assertThat(b.state()).isEqualTo(L2CircuitBreaker.State.CLOSED);
     }
 

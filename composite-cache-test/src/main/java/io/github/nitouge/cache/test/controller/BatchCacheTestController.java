@@ -74,7 +74,7 @@ public class BatchCacheTestController {
     }
 
     /**
-     * 测试7：订单 + 商品级联加载（安全版 DTO，不修改被缓存的 Order）
+     * 测试7：订单 + 商品级联加载（安全版DTO，不修改被缓存的Order）
      *
      * GET /api/batch-cache/orders-with-products?ids=1,2,3
      */
@@ -99,7 +99,7 @@ public class BatchCacheTestController {
     }
 
     /**
-     * 测试9：级联加载（安全版）- 用户 + 订单，返回组合 DTO（不污染缓存）
+     * 测试9：级联加载（安全版）- 用户 + 订单，返回组合DTO（不污染缓存）
      *
      * GET /api/batch-cache/users-with-orders-vo?ids=1,2,3
      */

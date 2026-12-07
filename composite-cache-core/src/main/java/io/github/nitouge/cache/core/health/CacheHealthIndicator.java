@@ -17,16 +17,16 @@ import java.util.Map;
 /**
  * 缓存健康检查指示器
  *
- * <p>集成 Spring Boot Actuator，提供缓存健康状态检查。
+ * <p>集成Spring Boot Actuator，提供缓存健康状态检查。
  *
  * <h3>设计原则</h3>
  * <ul>
- *   <li><b>缓存是辅助组件</b>：单个缓存探活失败/降级<b>不会</b>把整个应用 health 拉成 DOWN
- *       （否则一次 Redis 抖动会让整个应用 readiness 不可用，过于激进）。降级/异常信息体现在 details 中；
+ *   <li><b>缓存是辅助组件</b>：单个缓存探活失败/降级<b>不会</b>把整个应用health拉成DOWN
+ *       （否则一次Redis抖动会让整个应用不可用，过于激进）。降级/异常信息体现在details中；
  *       仅当 {@link CacheManager} 不可用时才返回 DOWN。</li>
- *   <li><b>如实反映降级</b>：当开启 L2 运行期降级（熔断）时，{@code isExists} 探活会被熔断吞掉而恒为成功，
- *       易使健康检查“恒为 UP、掩盖 Redis 故障”。故对每个缓存额外读取其 L2 熔断器状态，
- *       OPEN/HALF_OPEN 时在 details 标注 {@code DEGRADED(L2:OPEN)}。</li>
+ *   <li><b>如实反映降级</b>：当开启L2运行期降级（熔断）时，{@code isExists} 探活会被熔断吞掉而恒为成功，
+ *       易使健康检查“恒为UP、掩盖Redis故障”。故对每个缓存额外读取其L2熔断器状态，
+ *       OPEN/HALF_OPEN时在details标注 {@code DEGRADED(L2:OPEN)}。</li>
  * </ul>
  *
  */
@@ -43,7 +43,7 @@ public class CacheHealthIndicator implements HealthIndicator {
 
     @Override
     public Health health() {
-        // 仅 CacheManager 不可用才视为 DOWN（真正的基础设施故障）
+        // 仅CacheManager不可用才视为DOWN（真正的基础设施故障）
         if (cacheManager == null) {
             return Health.down().withDetail("reason", "CacheManager is null").build();
         }
@@ -68,7 +68,7 @@ public class CacheHealthIndicator implements HealthIndicator {
                 details.put("degradedCaches", degradedCount);
             }
 
-            // 缓存为辅助组件：即便部分缓存降级/探活失败也保持 UP（不拖垮整个应用），明细见 cacheStatus
+            // 缓存为辅助组件：即便部分缓存降级/探活失败也保持 UP（不拖垮整个应用），明细见cacheStatus
             return Health.up().withDetails(details).build();
 
         } catch (Exception e) {
@@ -86,14 +86,14 @@ public class CacheHealthIndicator implements HealthIndicator {
             if (cache == null) {
                 return "ABSENT";
             }
-            // 轻量探活（只读 isExists，不触发回源 DB）；降级开启时会被熔断吞掉
+            // 轻量探活（只读isExists，不触发回源DB）；降级开启时会被熔断吞掉
             cache.isExists(HEALTH_CHECK_KEY);
-            // 即便探活"成功"，也真实探测一次 L2 并对齐熔断器状态，避免降级掩盖 Redis 故障
+            // 即便探活"成功"，也真实探测一次L2并对齐熔断器状态，避免降级掩盖Redis故障
             if (cache instanceof CompositeCache) {
                 L2Cache l2 = ((CompositeCache) cache).getL2Cache();
                 if (l2 instanceof RedissonRBucketCache) {
                     RedissonRBucketCache redisL2 = (RedissonRBucketCache) l2;
-                    // 真实探活：绕过降级/熔断包装，覆盖"Redis 已不可达但失败次数未达阈值"的窗口
+                    // 真实探活：绕过降级/熔断包装，覆盖"Redis已不可达但失败次数未达阈值"的窗口
                     if (!redisL2.ping()) {
                         return "DEGRADED(L2:unreachable)";
                     }

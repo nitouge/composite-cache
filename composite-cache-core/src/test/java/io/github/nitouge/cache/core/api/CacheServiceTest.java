@@ -20,7 +20,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 验证 {@link CacheService} 的默认方法使用业务 cacheName 和原始 key（基本类型的 buildCacheKey 为恒等映射）
+ * 验证 {@link CacheService} 的默认方法使用业务cacheName和原始key（基本类型的buildCacheKey为恒等映射）
  * 委托给 {@link CacheTemplate}。
  *
  */
@@ -29,7 +29,7 @@ public class CacheServiceTest {
     private CacheTemplate template;
     private UserCacheService service;
 
-    /** 由模拟的 CacheTemplate 支持的具体 CacheService 实现。 */
+    /** 由模拟的CacheTemplate支持的具体CacheService实现。 */
     static class UserCacheService implements CacheService<Long, String> {
         private final CacheTemplate template;
 
@@ -68,7 +68,7 @@ public class CacheServiceTest {
 
     @Test
     public void buildCacheKey_primitive_isIdentity() {
-        // 与注解 keyExpr="#id" 对齐：基本类型 key 原样返回（Long 1，而非 "1"）
+        // 与注解keyExpr="#id"对齐：基本类型key原样返回（Long 1，而非"1"）
         assertThat(service.buildCacheKey(1L)).isEqualTo(1L);
     }
 

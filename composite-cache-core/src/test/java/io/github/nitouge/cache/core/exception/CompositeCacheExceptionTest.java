@@ -5,10 +5,10 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * {@link CompositeCacheException} 消息拼装回归测试（C15-6）。
+ * {@link CompositeCacheException} 消息拼装回归测试。
  *
- * <p>异常消息是线上排障的主要线索：带 cacheName/cacheKey 的构造器必须把两者拼进消息，
- * 单 message 构造器不应凭空加前缀；任一字段为 null 时对应前缀应省略。
+ * <p>异常消息是线上排障的主要线索：带cacheName/cacheKey的构造器必须把两者拼进消息，
+ * 单message构造器不应凭空加前缀；任一字段为null时对应前缀应省略。
  */
 public class CompositeCacheExceptionTest {
 

@@ -9,10 +9,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 基于 Guava {@link BloomFilter} 的<b>本地</b>布隆过滤器实现（默认实现）。
+ * 基于Guava {@link BloomFilter} 的<b>本地</b>布隆过滤器实现（默认实现）。
  *
- * <p>特点：每节点一份、微秒级判断、<b>不依赖 Redis</b>（L2 降级时仍可用）。按 cacheName 维护独立过滤器；
- * key 以 {@code key.toString()} 入位，因此自定义 DTO key 需保证<b>稳定的 toString</b>（与查询时一致）。
+ * <p>特点：每节点一份、微秒级判断、<b>不依赖Redis</b>（L2 降级时仍可用）。按cacheName维护独立过滤器；
+ * key以 {@code key.toString()} 入位，因此自定义DTO key需保证<b>稳定的toString</b>（与查询时一致）。
  *
  * <p>线程安全：Guava {@code BloomFilter} 的 {@code put}/{@code mightContain} 本身线程安全；
  * 注册用 {@link ConcurrentHashMap#computeIfAbsent} 保证幂等。
@@ -44,7 +44,7 @@ public class GuavaCacheBloomFilter implements CacheBloomFilter {
     public boolean mightContain(String cacheName, Object key) {
         BloomFilter<CharSequence> filter = filters.get(cacheName);
         if (filter == null || key == null) {
-            // 未注册 / key 为空：放行，绝不拦截（避免误伤）
+            // 未注册 / key为空：放行，绝不拦截（避免误伤）
             return true;
         }
         return filter.mightContain(key.toString());
@@ -62,11 +62,11 @@ public class GuavaCacheBloomFilter implements CacheBloomFilter {
     }
 
     /**
-     * 为指定 cacheName 注册布隆过滤器（基于 {@link ConcurrentHashMap#computeIfAbsent}）。
+     * 为指定cacheName注册布隆过滤器（基于 {@link ConcurrentHashMap#computeIfAbsent}）。
      *
-     * <p><b>幂等</b>：同一 cacheName 二次 register 会沿用首次创建时的容量/fpp，本次传入的新参数被忽略；
+     * <p><b>幂等</b>：同一cacheName二次register会沿用首次创建时的容量/fpp，本次传入的新参数被忽略；
      * 如需不同容量/误判率，必须改用不同的 cacheName。{@code expectedInsertions <= 0} 或 {@code fpp}
-     * 不在 (0,1) 区间时回退为构造器中的默认值。
+     * 不在(0,1)区间时回退为构造器中的默认值。
      */
     @Override
     public void register(String cacheName, long expectedInsertions, double fpp) {

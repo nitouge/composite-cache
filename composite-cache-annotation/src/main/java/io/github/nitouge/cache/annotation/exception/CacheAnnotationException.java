@@ -10,10 +10,10 @@ import lombok.Getter;
  * 
  * <h3>使用场景</h3>
  * <ul>
- *   <li>注解配置不合法（cacheName 为空、keyExpr 为空等）</li>
- *   <li>SpEL 表达式解析失败</li>
+ *   <li>注解配置不合法（cacheName 为空、keyExpr为空等）</li>
+ *   <li>SpEL表达式解析失败</li>
  *   <li>缓存操作执行失败</li>
- *   <li>Key 生成失败</li>
+ *   <li>Key生成失败</li>
  * </ul>
  *
  */
