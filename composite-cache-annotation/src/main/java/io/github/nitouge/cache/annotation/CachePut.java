@@ -65,7 +65,7 @@ import java.lang.annotation.Target;
  * <h3>执行流程</h3>
  * <pre>
  * 1. 执行方法（不查询缓存）
- * 2. 根据keyExpr生成Key
+ * 2. 根据keyExpr生成Key（未配置则回退到keyGenerator）
  * 3. 将方法返回值写入缓存
  * 4. 返回方法结果
  * </pre>
@@ -100,9 +100,10 @@ public @interface CachePut {
     CacheModeEnum cacheMode() default CacheModeEnum.L1_L2;
 
     /**
-     * 缓存Key表达式（必填，SpEL表达式）
+     * 缓存Key表达式（SpEL表达式，可选）
      * 
      * <p>支持使用#result引用方法返回值。
+     * <p>未配置时回退到 {@code CacheKeyGenerator} 生成的 {@code 类名:方法名:参数} Key。
      * 
      * <p>示例：
      * <pre>
@@ -110,7 +111,7 @@ public @interface CachePut {
      * keyExpr = "#result.userId"   // 使用返回值
      * </pre>
      * 
-     * @return SpEL表达式
+     * @return SpEL表达式，默认为空（回退到keyGenerator）
      */
     String keyExpr() default "";
 

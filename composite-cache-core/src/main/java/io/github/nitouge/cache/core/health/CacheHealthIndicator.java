@@ -33,14 +33,17 @@ import java.util.Map;
 @Slf4j
 public class CacheHealthIndicator implements HealthIndicator {
 
+    /** 探活用的伪key（只判断Redis是否应答，不关心其值）。 */
     private static final String HEALTH_CHECK_KEY = "__health_check__";
 
+    /** 被探测的缓存管理器。 */
     private final CacheManager cacheManager;
 
     public CacheHealthIndicator(CacheManager cacheManager) {
         this.cacheManager = cacheManager;
     }
 
+    /** 汇总各缓存探活结果；仅CacheManager 不可用或探活异常时返回DOWN。 */
     @Override
     public Health health() {
         // 仅CacheManager不可用才视为DOWN（真正的基础设施故障）

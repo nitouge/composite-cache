@@ -46,6 +46,17 @@ public class CacheSyncMessageTest {
     }
 
     @Test
+    public void describe_shouldCarryCacheNameAndKey() {
+        assertThat(CacheSyncMessage.describe("evict", "user", 1))
+                .isEqualTo("evict(cacheName=user, key=1)");
+        assertThat(CacheSyncMessage.describe("put", "product", "p:9"))
+                .isEqualTo("put(cacheName=product, key=p:9)");
+        // 全局操作（clear）没有 key，desc 只带缓存名
+        assertThat(CacheSyncMessage.describe("clear", "user", null))
+                .isEqualTo("clear(cacheName=user)");
+    }
+
+    @Test
     public void serializer_shouldRoundTripMessage() {
         CacheSyncMessage message = new CacheSyncMessage()
                 .setMsgSrc("instance")

@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class MasterSlaveConsistencyHandler {
 
+    /** Redis客户端（写标记存于此）。 */
     private final RedissonClient redissonClient;
 
     /**

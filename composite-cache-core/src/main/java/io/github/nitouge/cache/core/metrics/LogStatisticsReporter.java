@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class LogStatisticsReporter implements CacheStatisticsAggregator.StatisticsReporter {
 
+    /** 打印全局命中统计。 */
     @Override
     public void reportGlobal(CacheStatisticsAggregator.GlobalCacheStats stats) {
         log.info("=== Global Cache Statistics ===");
@@ -18,6 +19,7 @@ public class LogStatisticsReporter implements CacheStatisticsAggregator.Statisti
         log.info("Hit Rate: {}%", String.format("%.2f", stats.getHitRate() * 100));
     }
 
+    /** 打印单个缓存的命中统计。 */
     @Override
     public void reportCache(String cacheName, CacheStatisticsAggregator.CacheStats stats) {
         log.info("Cache [{}] - Requests: {}, Hits: {} (L1: {}, L2: {}), Misses: {}, Hit Rate: {}%",

@@ -4,15 +4,13 @@ import io.github.nitouge.cache.core.consts.CacheConsts;
 import io.github.nitouge.cache.core.sync.listener.CacheSyncMessage;
 import io.github.nitouge.cache.core.support.mdc.RunnableMdcWrapper;
 import io.github.nitouge.cache.core.pool.ThreadPoolRegistry;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RTopic;
 import org.redisson.api.RedissonClient;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -40,9 +38,10 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     
     AtomicBoolean start = new AtomicBoolean(false);
     
+    /** 发布/订阅用的topic（run时创建）。 */
     private RTopic rTopic;
 
-    /** ACK 确认 topic（enableAck=true 时使用），持有引用以便 close() 时移除监听，避免重建泄漏 */
+    /** ACK确认topic（enableAck=true时使用），持有引用以便close()时移除监听，避免重建泄漏 */
     private RTopic rAckTopic;
 
     /**
@@ -56,7 +55,7 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     private static final ThreadPoolExecutor poolExecutor = ThreadPoolRegistry.getPool("publish_redis_msg");
 
     /**
-     * 等待 ACK 的消息（消息 ID -> Future）
+     * 等待ACK的消息（消息ID -> Future）
      */
     private final ConcurrentHashMap<String, CompletableFuture<Boolean>> pendingAcks = new ConcurrentHashMap<>();
 
@@ -66,11 +65,12 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     private final ConcurrentHashMap<String, CacheSyncMessage> failedMessages = new ConcurrentHashMap<>();
 
     /**
-     * 已处理的消息 ID（用于去重）
-     * <p>使用 LRU 缓存，最多保留 10000 条
+     * 已处理的消息ID（用于去重）
+     * <p>使用LRU缓存，最多保留10000条
      */
-    private final Map<String, Long> processedMessages = java.util.Collections.synchronizedMap(
+    private final Map<String, Long> processedMessages = Collections.synchronizedMap(
         new LinkedHashMap<String, Long>(10000, 0.75f, true) {
+            /** 超过10000条时淘汰最旧记录，防止内存无限增长。 */
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
                 return size() > 10000;
@@ -79,14 +79,15 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     );
 
     /**
-     * 每个 key 已处理的最大版本号（用于防止消息乱序）
-     * <p>version 为发布方的发布时间戳（毫秒）。同一 key 只处理版本号<b>严格大于</b>已处理版本的消息，
+     * 每个key已处理的最大版本号（用于防止消息乱序）
+     * <p>version为发布方的发布时间戳（毫秒）。同一key只处理版本号<b>严格大于</b>已处理版本的消息，
      * 从而保证"后写覆盖先写"，丢弃迟到的旧消息
-     * <p>使用 LRU 缓存，最多保留 10000 个 key，防止内存无限增长
-     * <p><b>限制</b>：版本号基于发布方的本地时钟，跨实例存在时钟漂移风险（依赖 NTP 同步）
+     * <p>使用LRU缓存，最多保留10000个key，防止内存无限增长
+     * <p><b>限制</b>：版本号基于发布方的本地时钟，跨实例存在时钟漂移风险（依赖NTP同步）
      */
-    private final Map<String, Long> keyVersions = java.util.Collections.synchronizedMap(
+    private final Map<String, Long> keyVersions = Collections.synchronizedMap(
         new LinkedHashMap<String, Long>(10000, 0.75f, true) {
+        /** 超过10000条时淘汰最旧记录，防止内存无限增长。 */
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
                 return size() > 10000;
@@ -95,20 +96,23 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     );
     
     /**
-     * 实例 ID
+     * 实例ID
      */
     private String instanceId;
 
     /**
-     * 是否启用 ACK 确认
+     * 是否启用ACK确认
      */
+    @Setter
     private boolean enableAck = false;
 
     /**
      * 最大重试次数
      */
+    @Setter
     private int maxRetries = 3;
     
+    /** 启动：注册topic监听 + 补偿调度（重复调用幂等）。 */
     @Override
     public void run() {
         if (!start.compareAndSet(false, true)) {
@@ -116,7 +120,7 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
             return;
         }
         
-        // 使用全局配置的实例 ID
+        // 使用全局配置的实例ID
         instanceId = this.getCacheConfig().getInstanceId();
         
         RedissonClient redissonClient = this.getActualClient();
@@ -203,10 +207,10 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
                         return;
                     }
                 } finally {
-                    // 租约 lockTimeout 可能在发布耗时超过 lockTimeout 时先到期，
-                    // 此时 isHeldByCurrentThread() 仍为 true（本地判断），但 Redis 中锁已释放，
-                    // unlock() 会抛 IllegalMonitorStateException。这里吞掉该异常：
-                    // 消息已经发布成功，若让它冒泡到外层 catch 会触发重复发布和误补偿。
+                    // 租约lockTimeout可能在发布耗时超过lockTimeout时先到期，
+                    // 此时isHeldByCurrentThread()仍为true（本地判断），但Redis中锁已释放，
+                    // unlock()会抛IllegalMonitorStateException。这里吞掉该异常：
+                    // 消息已经发布成功，若让它冒泡到外层catch会触发重复发布和误补偿。
                     if (lock.isHeldByCurrentThread()) {
                         try {
                             lock.unlock();
@@ -270,11 +274,11 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
             this.getCacheMessageListener().onMessage(message);
 
             // 5. 处理成功后才记录已处理消息 + 提交版本号
-            // 失败时不提交：补偿/重发的同版本消息可被重新处理，避免 L1 永久脏数据
+            // 失败时不提交：补偿/重发的同版本消息可被重新处理，避免L1永久脏数据
             processedMessages.put(message.getMessageId(), System.currentTimeMillis());
             commitVersion(message);
 
-            // 6. 发送 ACK 确认
+            // 6. 发送ACK确认
             if (enableAck) {
                 sendAck(message.getMessageId());
             }
@@ -288,7 +292,7 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     }
     
     /**
-     * 等待 ACK 确认
+     * 等待ACK确认
      */
     private boolean waitForAck(String messageId, long timeoutMs) {
         CompletableFuture<Boolean> ackFuture = new CompletableFuture<>();
@@ -308,7 +312,7 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     }
 
     /**
-     * 发送 ACK 确认
+     * 发送ACK确认
      */
     private void sendAck(String messageId) {
         try {
@@ -323,7 +327,7 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     }
 
     /**
-     * 接收 ACK 确认
+     * 接收ACK确认
      */
     private void onAck(String messageId) {
         CompletableFuture<Boolean> ackFuture = pendingAcks.get(messageId);
@@ -343,21 +347,21 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     /**
      * 版本号检查：判断消息是否为迟到的旧消息（防止乱序）
      *
-     * <p>对同一个 key，仅当消息版本号<b>严格大于</b>已处理的最大版本号时才认为是新消息；
+     * <p>对同一个key，仅当消息版本号<b>严格大于</b>已处理的最大版本号时才认为是新消息；
      * 否则视为乱序/过期消息予以丢弃，保证"后写覆盖先写"的最终一致性
      *
-     * <p>对于无 key 的全局操作（如 CLEAR），不做版本门控，始终放行
+     * <p>对于无key的全局操作（如CLEAR），不做版本门控，始终放行
      *
      * @param message 缓存同步消息
-     * @return true 表示是过期/乱序消息（应丢弃），false 表示是更新的消息（应处理）
+     * @return true 表示是过期/乱序消息（应丢弃），false表示是更新的消息（应处理）
      */
     private boolean isStaleVersion(CacheSyncMessage message) {
-        // 全局操作（key 为空，如 CLEAR）不做版本门控
+        // 全局操作（key为空，如CLEAR）不做版本门控
         if (message.getKey() == null) {
             return false;
         }
         long incomingVersion = message.getVersion();
-        // version 默认值为 0 表示发布方未设置版本号，跳过门控以保持兼容
+        // version默认值为0表示发布方未设置版本号，跳过门控以保持兼容
         if (incomingVersion <= 0) {
             return false;
         }
@@ -365,16 +369,16 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
         synchronized (keyVersions) {
             Long processedVersion = keyVersions.get(versionKey);
             // 只读判断：迟到/重复（版本号 <= 已提交版本）即为过期消息。不在此更新版本
-            // 版本号改由处理成功后的 commitVersion 提交（见 onMessage 第 5 步），避免处理失败仍门控住后续重发
+            // 版本号改由处理成功后的commitVersion提交（见onMessage第5步），避免处理失败仍门控住后续重发
             return processedVersion != null && incomingVersion <= processedVersion;
         }
     }
 
     /**
-     * 处理成功后提交版本号（单调递增地记录每个 key 已处理的最大版本）
+     * 处理成功后提交版本号（单调递增地记录每个key已处理的最大版本）
      *
      * <p>与 {@link #isStaleVersion} 拆为"先判断、后提交"两阶段：监听器处理失败时<b>不提交</b>版本，
-     * 否则补偿/重发的同版本消息会被误判为 stale 丢弃，导致 L1 永久脏数据
+     * 否则补偿/重发的同版本消息会被误判为stale丢弃，导致L1永久脏数据
      */
     private void commitVersion(CacheSyncMessage message) {
         if (message.getKey() == null) {
@@ -401,9 +405,9 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
             return;
         }
 
-        // 先取快照并清空待补偿集合：republish 成功/放弃的不再入队，而 republish 仍失败的会由
-        // publishWithRetry 重新放回 failedMessages，等待下一轮。
-        // （修复旧实现：republish 后无条件 iterator.remove()，会把补偿仍失败的消息也一并丢弃——补偿只生效一轮。）
+        // 先取快照并清空待补偿集合：republish成功/放弃的不再入队，而republish仍失败的会由
+        // publishWithRetry重新放回failedMessages，等待下一轮。
+        // （修复旧实现：republish后无条件iterator.remove()，会把补偿仍失败的消息也一并丢弃——补偿只生效一轮。）
         List<CacheSyncMessage> snapshot = new ArrayList<>(failedMessages.values());
         failedMessages.clear();
         log.info("Start to compensate failed messages, size={}", snapshot.size());
@@ -420,10 +424,10 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
                 }
 
                 // 重新发送：刻意保留消息<b>原始 version</b>（代表该次写的逻辑时间戳）。
-                // 若期间已有更新的同 key 消息被接收方处理，本条会被正确判为 stale 丢弃（后写覆盖先写；
-                // 且这些是 EVICT/REFRESH 等幂等失效消息，丢弃已被更新覆盖的失效无副作用）。
-                // 不 bump version——否则旧 evict 会伪装成更新消息、破坏 version 排序语义。
-                // republish 若再次失败，publishWithRetry 会把它重新入队 failedMessages，等待下一轮。
+                // 若期间已有更新的同key消息被接收方处理，本条会被正确判为stale丢弃（后写覆盖先写；
+                // 且这些是EVICT/REFRESH等幂等失效消息，丢弃已被更新覆盖的失效无副作用）。
+                // 不bump version——否则旧evict会伪装成更新消息、破坏version排序语义。
+                // republish若再次失败，publishWithRetry会把它重新入队failedMessages，等待下一轮。
                 publishWithRetry(message, 3, publishMsgPeriodMilliSeconds);
 
             } catch (Exception e) {
@@ -434,13 +438,14 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     }
     
     
+    /** 关闭：停止补偿调度并移除监听，可再次run。 */
     @Override
     public void close() {
         // 关闭补偿调度器
         if (compensateScheduler != null && !compensateScheduler.isShutdown()) {
             compensateScheduler.shutdown();
         }
-        // 移除 RTopic 监听器，避免上下文关闭/重建时同一 topic 累积多个监听器（监听器泄漏）
+        // 移除RTopic监听器，避免上下文关闭/重建时同一topic累积多个监听器（监听器泄漏）
         if (rTopic != null) {
             try {
                 rTopic.removeAllListeners();
@@ -459,17 +464,8 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
         pendingAcks.clear();
         failedMessages.clear();
         processedMessages.clear();
-        // 允许干净地重新 run()（run() 以 start CAS 守卫，不重置则重建后无法再启动）
+        // 允许干净地重新run()（run()以start CAS守卫，不重置则重建后无法再启动）
         start.set(false);
     }
     
-    // ==================== Getter/Setter ====================
-    
-    public void setEnableAck(boolean enableAck) {
-        this.enableAck = enableAck;
-    }
-    
-    public void setMaxRetries(int maxRetries) {
-        this.maxRetries = maxRetries;
-    }
 }

@@ -26,6 +26,7 @@ public enum CacheExpireModeEnum {
      */
     ACCESS("计算到期时间的标准是:距离最后一次访问时间到期时失效");
 
-    private String desc;
+    /** 中文描述（配置说明用）。 */
+    private final String desc;
 
 }

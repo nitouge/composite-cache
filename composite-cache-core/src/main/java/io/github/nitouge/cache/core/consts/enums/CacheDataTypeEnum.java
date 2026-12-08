@@ -29,5 +29,6 @@ public enum CacheDataTypeEnum {
 
     ;
 
+    /** 中文描述（配置说明用）。 */
     private final String desc;
 }

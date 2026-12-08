@@ -29,6 +29,7 @@ public class CaffeineCacheProvider extends AbstractCacheProvider<L1Cache, Void> 
         super(cacheConfig);
     }
 
+    /** 按cacheSetting创建Caffeine L1缓存（manual/loading两种模式）。 */
     @Override
     public L1Cache build(String cacheName, CacheSetting cacheSetting) {
         if (cacheName == null || cacheName.isEmpty()) {

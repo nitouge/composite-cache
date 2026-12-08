@@ -33,18 +33,21 @@ public abstract class AbstractCacheSyncPolicy<C> implements CacheSyncPolicy<C> {
      */
     private C actualClient;
 
+    /** 注入全局配置（topic、async等）。 */
     @Override
     public CacheSyncPolicy<C> setCacheConfig(CacheConfig cacheConfig) {
         this.cacheConfig = cacheConfig;
         return this;
     }
 
+    /** 注入消息监听器（收到广播后回调）。 */
     @Override
     public CacheSyncPolicy<C> setCacheMessageListener(MessageListener<CacheSyncMessage> cacheMessageListener) {
         this.cacheMessageListener = cacheMessageListener;
         return this;
     }
 
+    /** 注入实际客户端（Redis为RedissonClient）。 */
     @Override
     public CacheSyncPolicy<C> setActualClient(C actualClient) {
         this.actualClient = actualClient;

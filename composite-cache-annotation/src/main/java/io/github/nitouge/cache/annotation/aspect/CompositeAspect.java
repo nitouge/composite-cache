@@ -69,18 +69,22 @@ import java.lang.reflect.Method;
 @Aspect
 public class CompositeAspect extends AbstractCacheAspect {
     
+    /** 切入点：拦截标注 {@code @CacheAble} 的方法。 */
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.CacheAble)")
     public void cacheAblePointcut() {
     }
     
+    /** 切入点：拦截标注 {@code @CacheEvict} 的方法。 */
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.CacheEvict)")
     public void cacheEvictPointcut() {
     }
     
+    /** 切入点：拦截标注 {@code @CachePut} 的方法。 */
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.CachePut)")
     public void cachePutPointcut() {
     }
     
+    /** 切入点：拦截标注 {@code @Caches} 的方法。 */
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.Caches)")
     public void cachesPointcut() {
     }
@@ -168,10 +172,16 @@ public class CompositeAspect extends AbstractCacheAspect {
             // 仅缓存基础设施异常才降级
             recordException(annotation.cacheName());
             if (annotation.ignoreException()) {
-                log.warn("[@CacheAble] Cache infrastructure failed, fallback to method execution: method={}", methodSignature, e);
+                log.warn("[@CacheAble] Cache infrastructure failed, fallback to method execution: method={}",
+                        methodSignature, e);
                 return joinPoint.proceed();
             }
-            throw AnnotationExceptionFactory.cacheOperationFailed("@CacheAble", methodSignature, "get", e);
+            throw AnnotationExceptionFactory.cacheOperationFailed(
+                    "@CacheAble",
+                    methodSignature,
+                    "get",
+                    e
+            );
         } finally {
             recordLatency(annotation.cacheName(), System.nanoTime() - startTime);
         }
@@ -214,7 +224,7 @@ public class CompositeAspect extends AbstractCacheAspect {
                     joinPoint.getTarget(), result, "@CachePut");
 
             if (key == null) {
-                throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, key);
+                throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, null);
             }
 
             // 获取或创建缓存（缺失时按注解配置创建，避免空指针）
@@ -290,7 +300,7 @@ public class CompositeAspect extends AbstractCacheAspect {
                         joinPoint.getTarget(), null, "@CacheEvict");
 
                 if (key == null) {
-                    throw AnnotationExceptionFactory.cacheKeyNull("@CacheEvict", methodSignature, key);
+                    throw AnnotationExceptionFactory.cacheKeyNull("@CacheEvict", methodSignature, null);
                 }
                 cache.evict(key);
                 log.debug("[@CacheEvict] Cache evicted: cacheName={}, key={}, method={}",
@@ -435,7 +445,7 @@ public class CompositeAspect extends AbstractCacheAspect {
         // 生成缓存Key：keyExpr优先（可引用#result），否则回退 类名:方法名:参数
         Object key = resolveKey(annotation.keyExpr(), method, args, target, result, "@CachePut");
         if (key == null) {
-            throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, key);
+            throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, null);
         }
 
         Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(),

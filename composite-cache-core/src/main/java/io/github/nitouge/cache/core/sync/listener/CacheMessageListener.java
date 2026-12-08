@@ -17,8 +17,10 @@ import java.util.Map;
 @Slf4j
 public class CacheMessageListener implements MessageListener<CacheSyncMessage> {
 
+    /** 本实例标识（用于忽略自己发出的消息）。 */
     private final String msgSrc;
 
+    /** 用于按cacheName取本地缓存实例。 */
     private final CacheManager cacheManager;
 
     public CacheMessageListener(String msgSrc, CacheManager cacheManager) {
@@ -26,6 +28,7 @@ public class CacheMessageListener implements MessageListener<CacheSyncMessage> {
         this.cacheManager = cacheManager;
     }
 
+    /** 处理远端失效消息：只动本地L1，不再广播。 */
     @Override
     public void onMessage(CacheSyncMessage message) {
         Map<String, String> oldContext = MdcUtils.beforeExecution(message.getMdcContextMap());
@@ -40,36 +43,44 @@ public class CacheMessageListener implements MessageListener<CacheSyncMessage> {
             }
 
             Cache cache = cacheManager.getCache(cacheName);
-            if (null != cache) {
-                L1Cache l1Cache;
-                if (cache instanceof L1Cache) {
-                    l1Cache = (L1Cache) cache;
-                } else if (cache instanceof CompositeCache) {
-                    l1Cache = ((CompositeCache) cache).getL1Cache();
-                } else {
+            if (null == cache) {
+                // 本节点没有该cacheName的实例（从未创建过，或已被关闭），没有本地L1需要失效。
+                // 旧实现直接静默返回，联调时无法区分"消息没发出来"与"消息到了但没有可失效的缓存"，这里补日志。
+                log.debug("[SyncCache] no local cache to invalidate, cacheName={}, key={}, type={}",
+                        cacheName, key, cacheSyncType);
+                return;
+            }
+            L1Cache l1Cache;
+            if (cache instanceof L1Cache) {
+                l1Cache = (L1Cache) cache;
+            } else if (cache instanceof CompositeCache) {
+                l1Cache = ((CompositeCache) cache).getL1Cache();
+            } else {
+                return;
+            }
+            switch (cacheSyncType) {
+                case EVICT:
+                    // 必须用invalidateCache而不是evict：evict/clear会再次publish（见AbstractL1Cache），
+                    // 跨节点回声会让A→B→A反复互发同一条失效消息，永不停止。
+                    l1Cache.invalidateCache(key);
+                    log.info("L1 cache={} evict the key={}", cacheName, key);
                     return;
-                }
-                switch (cacheSyncType) {
-                    case EVICT:
-                        l1Cache.evict(key);
-                        log.info("L1 cache={} evict the key={}", cacheName, key);
-                        return;
-                    case CLEAR:
-                        l1Cache.clear();
-                        log.info("L1 cache={} clear all data", cacheName);
-                        return;
-                    case REFRESH:
-                        if (key == null) {
-                            l1Cache.refreshAll();
-                        } else {
-                            l1Cache.refresh(key);
-                        }
-                        log.info("L1 cache={} refresh the key={}", cacheName, key);
-                        return;
-                    default:
-                        log.error("The cache sync type {} is not supported", cacheSyncType.name());
-                        break;
-                }
+                case CLEAR:
+                    // 同上：invalidateCache(null) 等价于清空本地L1（不广播）
+                    l1Cache.invalidateCache(null);
+                    log.info("L1 cache={} clear all data", cacheName);
+                    return;
+                case REFRESH:
+                    if (key == null) {
+                        l1Cache.refreshAll();
+                    } else {
+                        l1Cache.refresh(key);
+                    }
+                    log.info("L1 cache={} refresh the key={}", cacheName, key);
+                    return;
+                default:
+                    log.error("The cache sync type {} is not supported", cacheSyncType.name());
+                    break;
             }
         } catch (Exception e) {
             log.error("[SyncCache] deal message error, msgSrc={}", this.msgSrc, e);

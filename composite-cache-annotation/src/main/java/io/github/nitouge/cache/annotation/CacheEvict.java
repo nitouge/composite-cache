@@ -46,9 +46,9 @@ import java.lang.annotation.Target;
  * <h3>执行流程</h3>
  * <pre>
  * 1. 根据removeAll判断删除模式
- * 2. removeAll=false: 根据keyExpr生成Key并删除
+ * 2. removeAll=false: 根据keyExpr生成Key并删除（未配置则回退到keyGenerator）
  * 3. removeAll=true: 清空整个缓存空间
- * 4. 执行原方法
+ * 4. 执行原方法（删除发生在方法执行之前）
  * </pre>
  * 
  * @see CacheAble
@@ -89,16 +89,17 @@ public @interface CacheEvict {
     /**
      * 缓存Key表达式（SpEL表达式）
      * 
-     * <p>当removeAll=false时必填。
+     * <p>当removeAll=false时用于定位要删除的Key；
+     * 未配置时回退到 {@code CacheKeyGenerator} 生成的 {@code 类名:方法名:参数} Key。
      * 
-     * @return SpEL表达式
+     * @return SpEL表达式，默认为空（回退到keyGenerator）
      */
     String keyExpr() default "";
 
     /**
      * 是否忽略删除异常
      * 
-     * <p>true：删除失败时不影响业务（推荐）
+     * <p>true（默认）：删除失败时只记异常、不中断业务
      * <p>false：删除失败时抛出异常
      * 
      * @return 默认true

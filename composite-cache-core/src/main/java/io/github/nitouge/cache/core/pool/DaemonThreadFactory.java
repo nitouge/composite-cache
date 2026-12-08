@@ -20,9 +20,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class DaemonThreadFactory implements ThreadFactory {
 
+    /** 日志。 */
     private static final Logger log = LoggerFactory.getLogger(DaemonThreadFactory.class);
 
+    /** 线程名称前缀。 */
     private final String namePrefix;
+
+    /** 线程序号（从1开始递增）。 */
     private final AtomicInteger counter = new AtomicInteger(1);
 
     /**
@@ -33,6 +37,7 @@ public class DaemonThreadFactory implements ThreadFactory {
         this.namePrefix = Objects.requireNonNull(threadNamePrefix, "threadNamePrefix must not be null");
     }
 
+    /** 创建带名称前缀的守护线程。 */
     @Override
     public Thread newThread(Runnable runnable) {
         Thread thread = new Thread(runnable, namePrefix + "-" + counter.getAndIncrement());
@@ -52,6 +57,7 @@ public class DaemonThreadFactory implements ThreadFactory {
 
         static final DefaultUncaughtExceptionHandler INSTANCE = new DefaultUncaughtExceptionHandler();
 
+    /** 未捕获异常统一记录。 */
         @Override
         public void uncaughtException(Thread t, Throwable e) {
             log.error("Uncaught exception in thread [{}]: {}", t.getName(), e.getMessage(), e);

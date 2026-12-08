@@ -50,6 +50,7 @@ public class CallableMdcWrapper<V> implements Callable<V> {
                 : Collections.emptyMap();
     }
 
+    /** 携带提交时的MDC上下文执行，结束后恢复原上下文。 */
     @Override
     public V call() throws Exception {
         Map<String, String> oldContext = MdcUtils.beforeExecution(contextSnapshot);

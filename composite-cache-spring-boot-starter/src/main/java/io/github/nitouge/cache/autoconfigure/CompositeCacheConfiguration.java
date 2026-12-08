@@ -69,6 +69,7 @@ import java.util.concurrent.ScheduledExecutorService;
 @RequiredArgsConstructor
 public class CompositeCacheConfiguration {
 
+    /** starter配置属性（绑定 {@code composite-cache.*}）。 */
     private final CompositeCacheProperties properties;
 
     /**
@@ -336,7 +337,7 @@ public class CompositeCacheConfiguration {
     }
 
     /**
-     * 编程式缓存门面（推荐且唯一的编程式API，单键 + 批量；已合并原BatchCacheOperations）
+     * 编程式缓存门面（唯一的编程式API，单键 + 批量；已合并原BatchCacheOperations）
      */
     @Bean
     @ConditionalOnMissingBean(CacheTemplate.class)

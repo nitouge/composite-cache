@@ -15,7 +15,10 @@ import org.slf4j.MDC;
 @Slf4j
 public class NullValueClearTask implements Runnable {
 
+    /** 缓存名（日志用）。 */
     private final String cacheName;
+
+    /** NullValue簿记缓存。 */
     private final Cache<Object, Integer> nullValueCache;
 
     public NullValueClearTask(String cacheName, Cache<Object, Integer> nullValueCache) {
@@ -29,6 +32,7 @@ public class NullValueClearTask implements Runnable {
         this.nullValueCache = nullValueCache;
     }
 
+    /** 执行一次NullValue簿记清理（触发过期/容量淘汰）。 */
     @Override
     public void run() {
         long clearBeforeSize = nullValueCache.estimatedSize();

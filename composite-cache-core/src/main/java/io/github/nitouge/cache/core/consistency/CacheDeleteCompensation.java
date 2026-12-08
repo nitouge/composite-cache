@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class CacheDeleteCompensation implements AutoCloseable {
 
+    /** Redis客户端（补偿记录存于此）。 */
     private final RedissonClient redissonClient;
 
     /**
@@ -296,6 +297,7 @@ public class CacheDeleteCompensation implements AutoCloseable {
      */
     @Data
     public static class DeleteFailureRecord implements Serializable {
+        /** 序列化版本号。 */
         private static final long serialVersionUID = 1L;
         
         /**

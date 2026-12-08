@@ -64,6 +64,9 @@ import java.lang.annotation.Target;
  * 3. 执行所有@CacheAble注解
  * 4. 如果都没有，直接执行方法
  * </pre>
+ *
+ * <p>注意：方法只执行一次，结果在各子注解间共享；其中 {@code @CacheAble} 不做读穿透，
+ * 而是把方法返回值写入其key（行为等同 {@code @CachePut}）。
  * 
  * @see CacheAble
  * @see CachePut

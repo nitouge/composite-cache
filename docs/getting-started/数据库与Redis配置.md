@@ -136,7 +136,7 @@ spring:
 mvn spring-boot:run
 
 # 或者运行打包产物（先执行 mvn -pl composite-cache-test -am -DskipTests package）
-java -jar composite-cache-test/target/composite-cache-test-1.0.0-SNAPSHOT.jar
+java -jar composite-cache-test/target/composite-cache-test-1.0.0.jar
 ```
 
 ### 3. 验证启动

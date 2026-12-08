@@ -1,15 +1,13 @@
 package io.github.nitouge.cache.core.metrics;
 
-import io.micrometer.core.instrument.Counter;
-import io.micrometer.core.instrument.Gauge;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.*;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * 缓存监控指标收集器
@@ -54,6 +52,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class CacheMetrics implements CacheMetricsRecorder {
 
+    /** Micrometer注册表。 */
     private final MeterRegistry registry;
 
     /**
@@ -180,6 +179,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
         ).increment();
     }
 
+    /** 按count累加命中次数（缓存名+层级维度）。 */
     @Override
     public void recordHit(String cacheName, String level, int count) {
         if (!enabled || count <= 0) {
@@ -195,6 +195,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
         ).increment(count);
     }
 
+    /** 按count累加未命中次数。 */
     @Override
     public void recordMiss(String cacheName, int count) {
         if (!enabled || count <= 0) {
@@ -208,6 +209,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
         ).increment(count);
     }
 
+    /** 按count累加淘汰/驱逐次数。 */
     @Override
     public void recordEviction(String cacheName, int count) {
         if (!enabled || count <= 0) {
@@ -288,7 +290,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
      * @param cacheName    缓存名称
      * @param sizeSupplier 缓存大小提供者
      */
-    public void registerCacheSize(String cacheName, java.util.function.Supplier<Number> sizeSupplier) {
+    public void registerCacheSize(String cacheName, Supplier<Number> sizeSupplier) {
         if (!enabled) {
             return;
         }
@@ -309,11 +311,13 @@ public class CacheMetrics implements CacheMetricsRecorder {
      * @param cacheName        缓存名称
      * @param capacitySupplier 缓存容量提供者
      */
-    public void registerCacheCapacity(String cacheName, java.util.function.Supplier<Number> capacitySupplier) {
+    public void registerCacheCapacity(String cacheName, Supplier<Number> capacitySupplier) {
         if (!enabled) {
             return;
         }
-        Gauge gauge = Gauge.builder("cache.capacity", capacitySupplier, supplier -> supplier.get().doubleValue())
+        Gauge gauge = Gauge.builder("cache.capacity",
+                        capacitySupplier,
+                        supplier -> supplier.get().doubleValue())
                 .tag("cache", cacheName)
                 .description("Cache capacity")
                 .register(registry);
@@ -330,8 +334,8 @@ public class CacheMetrics implements CacheMetricsRecorder {
         if (!enabled) {
             return -1;
         }
-        // 命中计数器按 "cacheName:level"（L1/L2/...）分桶，需累加该缓存名下所有级别的命中数；
-        // 未命中计数器按 cacheName 直接分桶。
+        // 命中计数器按"cacheName:level"（L1/L2/...）分桶，需累加该缓存名下所有级别的命中数；
+        // 未命中计数器按cacheName直接分桶。
         String hitPrefix = cacheName + ":";
         double hits = 0;
         boolean anyHit = false;
@@ -376,7 +380,7 @@ public class CacheMetrics implements CacheMetricsRecorder {
     /**
      * 移除key以指定前缀开头的所有meter，并从registry注销，避免泄漏。
      */
-    private void removeByPrefix(Map<String, ? extends io.micrometer.core.instrument.Meter> meters, String prefix) {
+    private void removeByPrefix(Map<String, ? extends Meter> meters, String prefix) {
         meters.entrySet().removeIf(entry -> {
             if (entry.getKey().startsWith(prefix)) {
                 registry.remove(entry.getValue());
@@ -389,8 +393,8 @@ public class CacheMetrics implements CacheMetricsRecorder {
     /**
      * 按精确key移除一个meter，并从registry注销。
      */
-    private void removeExact(Map<String, ? extends io.micrometer.core.instrument.Meter> meters, String key) {
-        io.micrometer.core.instrument.Meter meter = meters.remove(key);
+    private void removeExact(Map<String, ? extends Meter> meters, String key) {
+        Meter meter = meters.remove(key);
         if (meter != null) {
             registry.remove(meter);
         }

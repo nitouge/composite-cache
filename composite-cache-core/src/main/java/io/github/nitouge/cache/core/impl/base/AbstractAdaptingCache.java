@@ -24,14 +24,19 @@ public abstract class AbstractAdaptingCache implements Cache {
      */
     private static final long DEFAULT_NULL_VALUE_EXPIRE_TIME = 60L;
 
+    /** 全局缓存配置（null值、TTL、同步等参数的来源）。 */
     protected final CacheConfig cacheConfig;
 
+    /** 本实例标识（用于同步消息自过滤）。 */
     private final String instanceId;
 
+    /** 缓存名，同一实例内唯一。 */
     private final String cacheName;
 
+    /** 是否允许缓存空值（防穿透开关）。 */
     private final boolean allowNullValues;
 
+    /** 空值占位的过期时间（秒），通常比正常值更短。 */
     private final long nullValueExpireTimeSeconds;
 
 
@@ -52,26 +57,31 @@ public abstract class AbstractAdaptingCache implements Cache {
         this.nullValueExpireTimeSeconds = configuredExpireTime > 0 ? configuredExpireTime : DEFAULT_NULL_VALUE_EXPIRE_TIME;
     }
 
+    /** 是否允许缓存空值。 */
     @Override
     public boolean isAllowNullValues() {
         return this.allowNullValues;
     }
 
+    /** 空值占位过期时间（秒）。 */
     @Override
     public long getNullValueExpireTimeSeconds() {
         return this.nullValueExpireTimeSeconds;
     }
 
+    /** 本实例标识。 */
     @Override
     public String getInstanceId() {
         return this.instanceId;
     }
 
+    /** 缓存名。 */
     @Override
     public String getCacheName() {
         return this.cacheName;
     }
 
+    /** 批量"取不到就回源"：先批量读，未命中的key交给valueLoader加载并回填。 */
     @Override
     public <K, V> Map<K, V> batchGetOrLoad(Map<K, Object> keyMap, Function<List<K>, Map<K, V>> valueLoader, boolean returnNullValueKey) {
         // 1.从缓存批量获取（returnNullValueKey=true防止缓存穿透）
@@ -211,6 +221,7 @@ public abstract class AbstractAdaptingCache implements Cache {
         }
     }
     
+    /** 批量写入：默认逐条put（子类可覆盖为pipeline）。 */
     @Override
     public <V> void batchPut(Map<Object, V> dataMap) {
         if (dataMap == null || dataMap.isEmpty()) {
@@ -219,6 +230,7 @@ public abstract class AbstractAdaptingCache implements Cache {
         dataMap.forEach(this::put);
     }
 
+    /** 批量删除：默认逐条evict。 */
     @Override
     public <K> void batchEvict(Map<K, Object> keyMap) {
         if (keyMap == null || keyMap.isEmpty()) {

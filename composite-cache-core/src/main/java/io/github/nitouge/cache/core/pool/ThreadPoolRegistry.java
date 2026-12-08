@@ -37,6 +37,7 @@ import java.util.concurrent.TimeUnit;
  */
 public final class ThreadPoolRegistry {
 
+    /** 日志。 */
     private static final Logger log = LoggerFactory.getLogger(ThreadPoolRegistry.class);
 
     /** 线程池注册表 */
@@ -44,9 +45,17 @@ public final class ThreadPoolRegistry {
 
     // ---- 默认配置常量 ----
     public static final String DEFAULT_POOL_NAME = "default_pool";
+
+    /** 默认核心线程数。 */
     public static final int DEFAULT_CORE_POOL_SIZE = 8;
+
+    /** 默认最大线程数。 */
     public static final int DEFAULT_MAXIMUM_POOL_SIZE = 16;
+
+    /** 默认非核心线程空闲存活时间（秒）。 */
     public static final long DEFAULT_KEEPALIVE_SECONDS = 60L;
+
+    /** 默认工作队列容量。 */
     public static final int DEFAULT_QUEUE_CAPACITY = 5000;
 
     private ThreadPoolRegistry() {
@@ -141,6 +150,7 @@ public final class ThreadPoolRegistry {
      */
     private static final class MdcThreadPoolExecutor extends ThreadPoolExecutor {
 
+        /** 实际执行任务的线程池（本类只做MDC包装与委托）。 */
         private final ThreadPoolExecutor delegate;
 
         MdcThreadPoolExecutor(ThreadPoolExecutor delegate) {
@@ -149,6 +159,7 @@ public final class ThreadPoolRegistry {
             this.delegate = delegate;
         }
 
+        /** 提交任务：包装后自动透传MDC，其余委托给实际线程池。 */
         @Override
         public void execute(Runnable command) {
             Objects.requireNonNull(command, "command must not be null");
@@ -162,101 +173,121 @@ public final class ThreadPoolRegistry {
             delegate.shutdown();
         }
 
+        /** 立即关闭并返回未执行的任务。 */
         @Override
         public List<Runnable> shutdownNow() {
             return delegate.shutdownNow();
         }
 
+        /** 是否已关闭。 */
         @Override
         public boolean isShutdown() {
             return delegate.isShutdown();
         }
 
+        /** 是否已终止。 */
         @Override
         public boolean isTerminated() {
             return delegate.isTerminated();
         }
 
+        /** 等待线程池终止。 */
         @Override
         public boolean awaitTermination(long timeout, TimeUnit unit) throws InterruptedException {
             return delegate.awaitTermination(timeout, unit);
         }
 
+        /** 核心线程数。 */
         @Override
         public int getCorePoolSize() {
             return delegate.getCorePoolSize();
         }
 
+        /** 调整核心线程数。 */
         @Override
         public void setCorePoolSize(int corePoolSize) {
             delegate.setCorePoolSize(corePoolSize);
         }
 
+        /** 最大线程数。 */
         @Override
         public int getMaximumPoolSize() {
             return delegate.getMaximumPoolSize();
         }
 
+        /** 调整最大线程数。 */
         @Override
         public void setMaximumPoolSize(int maximumPoolSize) {
             delegate.setMaximumPoolSize(maximumPoolSize);
         }
 
+        /** 非核心线程空闲存活时间。 */
         @Override
         public long getKeepAliveTime(TimeUnit unit) {
             return delegate.getKeepAliveTime(unit);
         }
 
+        /** 调整空闲存活时间。 */
         @Override
         public void setKeepAliveTime(long time, TimeUnit unit) {
             delegate.setKeepAliveTime(time, unit);
         }
 
+        /** 当前线程数。 */
         @Override
         public int getPoolSize() {
             return delegate.getPoolSize();
         }
 
+        /** 活跃线程数。 */
         @Override
         public int getActiveCount() {
             return delegate.getActiveCount();
         }
 
+        /** 工作队列。 */
         @Override
         public BlockingQueue<Runnable> getQueue() {
             return delegate.getQueue();
         }
 
+        /** 已完成任务数。 */
         @Override
         public long getCompletedTaskCount() {
             return delegate.getCompletedTaskCount();
         }
 
+        /** 已提交任务总数。 */
         @Override
         public long getTaskCount() {
             return delegate.getTaskCount();
         }
 
+        /** 拒绝策略。 */
         @Override
         public RejectedExecutionHandler getRejectedExecutionHandler() {
             return delegate.getRejectedExecutionHandler();
         }
 
+        /** 设置拒绝策略。 */
         @Override
         public void setRejectedExecutionHandler(RejectedExecutionHandler handler) {
             delegate.setRejectedExecutionHandler(handler);
         }
 
+        /** 线程工厂。 */
         @Override
         public ThreadFactory getThreadFactory() {
             return delegate.getThreadFactory();
         }
 
+        /** 设置线程工厂。 */
         @Override
         public void setThreadFactory(ThreadFactory threadFactory) {
             delegate.setThreadFactory(threadFactory);
         }
 
+        /** 委托给实际线程池的toString。 */
         @Override
         public String toString() {
             return delegate.toString();
@@ -267,16 +298,18 @@ public final class ThreadPoolRegistry {
 
     /**
      * 队列满时记录警告日志并抛出 {@link java.util.concurrent.RejectedExecutionException}。
-     * <p>日志中包含 poolName 和任务信息，便于定位溢出来源。</p>
+     * <p>日志中包含poolName和任务信息，便于定位溢出来源。</p>
      */
     public static final class DefaultAbortPolicy implements RejectedExecutionHandler {
 
+        /** 所属线程池名称（用于告警定位）。 */
         private final String poolName;
 
         public DefaultAbortPolicy(String poolName) {
             this.poolName = Objects.requireNonNull(poolName, "poolName must not be null");
         }
 
+        /** 队列满：记录告警并抛出RejectedExecutionException。 */
         @Override
         public void rejectedExecution(Runnable r, ThreadPoolExecutor e) {
             // 不再instanceof检查具体Wrapper类型，统一打印任务描述

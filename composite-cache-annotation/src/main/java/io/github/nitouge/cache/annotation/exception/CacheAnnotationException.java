@@ -20,6 +20,7 @@ import lombok.Getter;
 @Getter
 public class CacheAnnotationException extends CompositeCacheException {
     
+    /** 序列化版本号。 */
     private static final long serialVersionUID = 1L;
     
     /**

@@ -11,6 +11,7 @@ import lombok.Getter;
 @Getter
 public class CompositeCacheException extends RuntimeException {
 
+    /** 序列化版本号。 */
     private static final long serialVersionUID = 1L;
 
     /**

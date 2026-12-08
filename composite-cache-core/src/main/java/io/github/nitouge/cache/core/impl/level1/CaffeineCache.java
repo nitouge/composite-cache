@@ -42,21 +42,25 @@ public class CaffeineCache extends AbstractL1Cache {
         init(cacheConfig.getCaffeine());
     }
 
+    /** 缓存类型标识：CAFFEINE。 */
     @Override
     public String getCacheType() {
         return CacheTypeEnum.CAFFEINE.name();
     }
 
+    /** 返回原生Caffeine缓存对象。 */
     @Override
     public Cache<Object, Object> getActualCache() {
         return this.caffeineCache;
     }
 
+    /** 是否为LoadingCache模式（原生缓存是LoadingCache且注入了加载器）。 */
     @Override
     public boolean isLoadingCache() {
         return this.caffeineCache instanceof LoadingCache && null != getCacheLoader();
     }
 
+    /** 读：LoadingCache会走加载器；manual模式等价getIfPresent。 */
     @SuppressWarnings("unchecked")
     @Override
     public Object get(Object key) {
@@ -71,6 +75,7 @@ public class CaffeineCache extends AbstractL1Cache {
         return fromCacheValue(this.caffeineCache.getIfPresent(key));
     }
 
+    /** 只读探测，不触发加载；顺带记录L1命中统计。 */
     @Override
     public Object getIfPresent(Object key) {
         Object raw = this.caffeineCache.getIfPresent(key);
@@ -78,6 +83,7 @@ public class CaffeineCache extends AbstractL1Cache {
         return fromCacheValue(raw);
     }
 
+    /** 未命中时用valueLoader加载并回填（同一key单飞）。 */
     @SuppressWarnings("unchecked")
     @Override
     public <T> T get(Object key, Callable<T> callable) {
@@ -121,6 +127,7 @@ public class CaffeineCache extends AbstractL1Cache {
         return (T) fromCacheValue(value);
     }
 
+    /** 同步刷新单个key（仅LoadingCache生效）。 */
     @SuppressWarnings("unchecked")
     @Override
     public void refresh(Object key) {
@@ -134,6 +141,7 @@ public class CaffeineCache extends AbstractL1Cache {
         }
     }
 
+    /** 刷新全部key。 */
     @Override
     public void refreshAll() {
         if (isLoadingCache()) {
@@ -147,6 +155,7 @@ public class CaffeineCache extends AbstractL1Cache {
         }
     }
 
+    /** 仅刷新指定key（未过期时LoadingCache走快速路径）。 */
     @SuppressWarnings("unchecked")
     @Override
     public void refreshExpiredCache(Object key) {
@@ -159,6 +168,7 @@ public class CaffeineCache extends AbstractL1Cache {
         }
     }
 
+    /** 扫描全部key并刷新过期项，带单次时间预算。 */
     @Override
     public void refreshAllExpiredCache() {
         if (!isLoadingCache()) {
@@ -203,6 +213,7 @@ public class CaffeineCache extends AbstractL1Cache {
         }
     }
 
+    /** 批量读：只查L1不触发加载；NullValue按需保留。 */
     @SuppressWarnings("unchecked")
     @Override
     public <K, V> Map<K, V> batchGet(Map<K, Object> keyMap, boolean returnNullValueKey) {
@@ -238,31 +249,37 @@ public class CaffeineCache extends AbstractL1Cache {
         caffeineCache.put(key, storeValue);
     }
 
+    /** 原生删除单个key。 */
     @Override
     protected void nativeInvalidate(Object key) {
         caffeineCache.invalidate(key);
     }
 
+    /** 原生清空。 */
     @Override
     protected void nativeInvalidateAll() {
         caffeineCache.invalidateAll();
     }
 
+    /** 原生条目数。 */
     @Override
     protected long nativeSize() {
         return caffeineCache.asMap().size();
     }
 
+    /** 原生是否包含key。 */
     @Override
     protected boolean nativeContainsKey(Object key) {
         return caffeineCache.asMap().containsKey(key);
     }
 
+    /** 原生key视图（live视图）。 */
     @Override
     protected Set<Object> nativeKeys() {
         return caffeineCache.asMap().keySet();
     }
 
+    /** 原生value集合。 */
     @Override
     protected Collection<Object> nativeValues() {
         return caffeineCache.asMap().values();

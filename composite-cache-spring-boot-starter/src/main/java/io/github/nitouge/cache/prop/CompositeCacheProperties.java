@@ -39,7 +39,7 @@ public class CompositeCacheProperties {
      * <p>可选值：
      * <ul>
      *   <li>DEFAULT - 默认策略，单参数直接返回，多参数封装为DefaultKey</li>
-     *   <li>CUSTOM - 自定义策略，包含类名和方法名（推荐）</li>
+     *   <li>CUSTOM - 自定义策略，包含类名和方法名（默认）</li>
      *   <li>SMART - 智能策略，自动处理大对象（使用MD5）</li>
      * </ul>
      */

@@ -24,10 +24,13 @@ import java.util.concurrent.ConcurrentHashMap;
 @Slf4j
 public class GuavaCacheBloomFilter implements CacheBloomFilter {
 
+    /** cacheName -> 该缓存的布隆过滤器。 */
     private final Map<String, BloomFilter<CharSequence>> filters = new ConcurrentHashMap<>();
 
+    /** 默认预计插入量（构造时归一化的兜底值）。 */
     private final long defaultExpectedInsertions;
 
+    /** 默认误判率（构造时归一化的兜底值）。 */
     private final double defaultFpp;
 
     public GuavaCacheBloomFilter(long defaultExpectedInsertions, double defaultFpp) {
@@ -35,11 +38,13 @@ public class GuavaCacheBloomFilter implements CacheBloomFilter {
         this.defaultFpp = (defaultFpp > 0 && defaultFpp < 1) ? defaultFpp : 0.01;
     }
 
+    /** 该cacheName是否已注册过滤器（未注册则不拦截）。 */
     @Override
     public boolean isRegistered(String cacheName) {
         return filters.containsKey(cacheName);
     }
 
+    /** 判定key可能存在；未注册或key为null时一律放行。 */
     @Override
     public boolean mightContain(String cacheName, Object key) {
         BloomFilter<CharSequence> filter = filters.get(cacheName);
@@ -50,6 +55,7 @@ public class GuavaCacheBloomFilter implements CacheBloomFilter {
         return filter.mightContain(key.toString());
     }
 
+    /** 把key写入对应过滤器（未注册时忽略）。 */
     @Override
     public void put(String cacheName, Object key) {
         if (key == null) {
@@ -65,7 +71,7 @@ public class GuavaCacheBloomFilter implements CacheBloomFilter {
      * 为指定cacheName注册布隆过滤器（基于 {@link ConcurrentHashMap#computeIfAbsent}）。
      *
      * <p><b>幂等</b>：同一cacheName二次register会沿用首次创建时的容量/fpp，本次传入的新参数被忽略；
-     * 如需不同容量/误判率，必须改用不同的 cacheName。{@code expectedInsertions <= 0} 或 {@code fpp}
+     * 如需不同容量/误判率，必须改用不同的cacheName。{@code expectedInsertions <= 0} 或 {@code fpp}
      * 不在(0,1)区间时回退为构造器中的默认值。
      */
     @Override

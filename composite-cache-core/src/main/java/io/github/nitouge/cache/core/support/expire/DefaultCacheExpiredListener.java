@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class DefaultCacheExpiredListener implements CacheExpiredListener<Object, Object> {
 
+    /** 缓存项被移除时的回调，仅记录日志。 */
     @Override
     public void onExpired(Object key, Object value, String removalCause) {
         if (log.isDebugEnabled()) {

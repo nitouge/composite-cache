@@ -74,6 +74,9 @@ public class SmartCacheKeyGenerator implements CacheKeyGenerator {
         this.maxNestingDepth = maxNestingDepth;
     }
     
+    /**
+     * 生成完整Key（{@code 类名:方法名:参数}）；参数串超过阈值时整体用MD5压缩。
+     */
     @Override
     public Object generate(Object target, Method method, Object... params) {
         StringBuilder key = new StringBuilder();

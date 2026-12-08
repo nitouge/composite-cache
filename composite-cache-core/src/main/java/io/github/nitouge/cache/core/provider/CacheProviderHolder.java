@@ -29,10 +29,13 @@ import org.redisson.api.RedissonClient;
 @Slf4j
 public class CacheProviderHolder {
 
+    /** L1 provider（L2-only模式下为null）。 */
     private final CacheProvider<?, ?> l1CacheProvider;
 
+    /** L2 provider（仅L1或未提供Redisson时为null）。 */
     private final CacheProvider<?, ?> l2CacheProvider;
 
+    /** 全局配置（只读）。 */
     private final CacheConfig cacheConfig;
 
     /**
@@ -84,9 +87,17 @@ public class CacheProviderHolder {
         return new CacheProviderHolder(cacheConfig, actualCacheClient);
     }
 
+    /** 按sync配置创建同步策略；msg-type未配置时返回null并告警。 */
     private static CacheSyncPolicy<?> initSyncPolicy(CacheConfig cacheConfig) {
         // 传入完整同步配置：REDIS默认走可靠版增强策略，可通过cacheSyncPolicy.enhanced=false回退基础版
-        return CacheSyncPolicyFactory.create(cacheConfig.getCacheSyncPolicy());
+        CacheSyncPolicy<?> cacheSyncPolicy = CacheSyncPolicyFactory.create(cacheConfig.getCacheSyncPolicy());
+        if (cacheSyncPolicy == null) {
+            // msg-type未配置时策略为null：跨节点广播完全不发消息。多实例部署下这会造成"各节点L1互不失效、
+            // 读到旧值"且没有任何报错，属最难排查的静默失效，故显式告警（单机部署可忽略）。
+            log.warn("Cross-node L1 sync is DISABLED: composite-cache.config.cache-sync-policy.msg-type is not configured. "
+                    + "Multi-instance deployments will NOT invalidate each other's L1; configure msg-type=REDIS (or KAFKA).");
+        }
+        return cacheSyncPolicy;
     }
 
     /** 创建L1provider并注入同步策略（L1为跨节点失效广播的发送方）。 */
@@ -116,6 +127,7 @@ public class CacheProviderHolder {
         return provider;
     }
 
+    /** 打印装配结果（模式、层级类型、同步类型）。 */
     private static void logInitInfo(CacheConfig cacheConfig, CacheModeEnum cacheModeEnum) {
         CacheTypeEnum l1Type = cacheConfig.getComposite().getL1CacheType();
         CacheTypeEnum l2Type = cacheConfig.getComposite().getL2CacheType();
@@ -162,6 +174,7 @@ public class CacheProviderHolder {
         }
     }
 
+    /** 确定生效模式：优先cacheSetting，未指定则回退全局cacheMode。 */
     private CacheModeEnum determineCacheMode(CacheSetting cacheSetting) {
         CacheModeEnum cacheModeEnum = cacheSetting.getCacheModeEnum();
         if (cacheModeEnum != null) {
@@ -173,6 +186,10 @@ public class CacheProviderHolder {
     /**
      * 根据可用的缓存提供者校验并调整缓存模式。
      *
+     * <p>请求模式所需层级都可用时走快路径直接返回；否则说明缺某一级provider，
+     * 统一降级为"实际初始化的那一级"（{@code L1_L2} 只初始化一级时同样处理）。
+     * 两级都不可用或模式为 {@code null} 时fail-fast（继续降级只会落到null provider上）。
+     *
      * @param cacheName     缓存名称，用于日志记录
      * @param requestedMode 注解或配置中请求的缓存模式
      * @return 经过校验和调整后的实际生效模式
@@ -181,7 +198,7 @@ public class CacheProviderHolder {
         boolean hasL1 = l1CacheProvider != null;
         boolean hasL2 = l2CacheProvider != null;
 
-        // 如果请求的模式与可用提供者匹配，则无需调整
+        // 快路径：请求的模式所需层级都可用，无需调整
         if (requestedMode == CacheModeEnum.L1 && hasL1) {
             return CacheModeEnum.L1;
         }
@@ -192,41 +209,34 @@ public class CacheProviderHolder {
             return CacheModeEnum.L1_L2;
         }
 
-        // 需要调整 - 记录警告日志并进行降级处理
+        // 没有任何provider可用：继续降级只会落到null provider上（后续NPE），就地fail-fast并给出可操作提示
         if (!hasL1 && !hasL2) {
-            // 没有任何provider可用：继续降级只会落到null provider上（后续NPE），就地fail-fast并给出可操作提示
             throw new IllegalStateException(String.format(
                     "No cache provider available: cacheName=%s, requested=%s, globalMode=%s. "
-                            + "请检查composite-cache.config.cache-mode / L1/L2 cache-type 配置，以及是否提供了RedissonClient（L2必需）",
-                    cacheName, requestedMode, cacheConfig.getCacheMode()));
+                            + "请检查composite-cache.config.cache-mode配置，以及是否提供了RedissonClient（L2必需）",
+                    cacheName,
+                    requestedMode,
+                    cacheConfig.getCacheMode())
+            );
         }
-        if (requestedMode == CacheModeEnum.L1 && !hasL1) {
-            log.warn("Cache mode conflict: cacheName={}, requested=L1, but L1 provider not initialized (global config={}). Degrading to L2.",
-                    cacheName, cacheConfig.getCacheMode());
-            return CacheModeEnum.L2;
-        }
-        if (requestedMode == CacheModeEnum.L2 && !hasL2) {
-            log.warn("Cache mode conflict: cacheName={}, requested=L2, but L2 provider not initialized (global config={}). Degrading to L1.",
-                    cacheName, cacheConfig.getCacheMode());
-            return CacheModeEnum.L1;
-        }
-        if (requestedMode == CacheModeEnum.L1_L2) {
-            if (!hasL1 && hasL2) {
-                log.warn("Cache mode conflict: cacheName={}, requested=L1_L2, but L1 provider not initialized (global config={}). Degrading to L2.",
-                        cacheName, cacheConfig.getCacheMode());
-                return CacheModeEnum.L2;
-            }
-            if (hasL1 && !hasL2) {
-                log.warn("Cache mode conflict: cacheName={}, requested=L1_L2, but L2 provider not initialized (global config={}). Degrading to L1.",
-                        cacheName, cacheConfig.getCacheMode());
-                return CacheModeEnum.L1;
-            }
+        if (requestedMode == null) {
+            throw new IllegalStateException(String.format(
+                    "Invalid cache mode: cacheName=%s, requestedMode=null, globalMode=%s. "
+                            + "请检查cacheSetting与全局cache-mode配置",
+                    cacheName, cacheConfig.getCacheMode()));
         }
 
-        // 正常情况下不应执行到此处
-        throw new IllegalStateException(String.format(
-                "Invalid cache mode configuration: cacheName=%s, requested=%s, hasL1=%s, hasL2=%s",
-                cacheName, requestedMode, hasL1, hasL2));
+        // 走到这里只可能是"请求的模式缺某一级"：快速失败路径已经拦掉了"所求即所得"的情况，
+        // 所以降级目标就是实际存在的那一级（L1/ L2 / L1_L2三种请求共用这一分支）。
+        CacheModeEnum degradedMode = hasL1 ? CacheModeEnum.L1 : CacheModeEnum.L2;
+        log.warn("Cache mode conflict: cacheName={}, requested={}, globalMode={}, available={}, degrade to {}",
+                cacheName,
+                requestedMode,
+                cacheConfig.getCacheMode(),
+                hasL1 ? "L1" : "L2",
+                degradedMode
+        );
+        return degradedMode;
     }
 
     /**

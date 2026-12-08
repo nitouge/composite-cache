@@ -47,7 +47,7 @@ public class PublishMessageTask implements Callable<Object> {
     /**
      * 是否发送消息：默认true
      *
-     * <p>注：executed=true 且 publishMsg=true 时，才发送消息
+     * <p>注：executed=true且publishMsg=true时，才发送消息
      *
      */
     @Setter
@@ -62,6 +62,7 @@ public class PublishMessageTask implements Callable<Object> {
         this.valueLoader = valueLoader;
     }
 
+    /** 执行回源并标记“已回源”，供调用方判断是否需要广播。 */
     @Override
     public Object call() throws Exception {
         if (valueLoader == null) {
@@ -89,8 +90,8 @@ public class PublishMessageTask implements Callable<Object> {
     /**
      * 判断是否需要发布消息
      *
-     * <p>条件：executed=true 且 publishMsg=true
-     * <p>说明：executed=true 表示执行了数据加载逻辑（而非从缓存获取）
+     * <p>条件：executed=true且publishMsg=true
+     * <p>说明：executed=true表示执行了数据加载逻辑（而非从缓存获取）
      *
      * @return true-需要发布，false-不需要发布
      */

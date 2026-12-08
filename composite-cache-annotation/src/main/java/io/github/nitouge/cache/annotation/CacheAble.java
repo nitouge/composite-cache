@@ -58,11 +58,14 @@ import java.lang.annotation.Target;
  * 
  * <h3>执行流程</h3>
  * <pre>
- * 1. 根据 keyExpr 生成缓存Key
+ * 1. 根据keyExpr生成缓存Key（未配置keyExpr时回退到keyGenerator生成的Key）
  * 2. 查询缓存（L1 -> L2或单级）
  * 3. 命中：直接返回缓存值
  * 4. 未命中：执行方法 -> 缓存结果 -> 返回
  * </pre>
+ *
+ * <p>注意：在 {@link Caches} 组合注解中，{@code @CacheAble} 不做读穿透，
+ * 而是把方法返回值写入其key（方法只执行一次），详见 {@link Caches}。
  * 
  * @see CachePut
  * @see CacheEvict
@@ -77,7 +80,7 @@ public @interface CacheAble {
     /**
      * 缓存名称（必填）
      * 
-     * <p>用于标识缓存空间，不同的 cacheName 对应不同的缓存实例。
+     * <p>用于标识缓存空间，不同的cacheName对应不同的缓存实例。
      * 
      * <p>示例："user", "product", "order"
      * 
@@ -90,20 +93,21 @@ public @interface CacheAble {
      * 
      * <p>支持三种模式：
      * <ul>
-     *   <li>{@link CacheModeEnum#L1} - 只使用本地缓存（Caffeine）</li>
+     *   <li>{@link CacheModeEnum#L1} - 只使用本地缓存（Caffeine/Guava）</li>
      *   <li>{@link CacheModeEnum#L2} - 只使用远程缓存（Redis）</li>
      *   <li>{@link CacheModeEnum#L1_L2} - 使用双级缓存（默认）</li>
      * </ul>
      * 
-     * @return 缓存模式，默认 L1_L2
+     * @return 缓存模式，默认L1_L2
      */
     CacheModeEnum cacheMode() default CacheModeEnum.L1_L2;
 
     /**
-     * 缓存 Key 表达式（必填，SpEL 表达式）
-     * 
-     * <p>使用 SpEL 表达式从方法参数中提取缓存 Key。
-     * 
+     * 缓存Key表达式（SpEL表达式，可选）
+     *
+     * <p>使用SpEL表达式从方法参数中提取缓存Key。
+     * <p>未配置时回退到 {@code CacheKeyGenerator} 生成的 {@code 类名:方法名:参数} Key。
+     *
      * <p>支持的表达式：
      * <ul>
      *   <li>#参数名 - 直接使用参数：{@code #id}</li>
@@ -119,22 +123,16 @@ public @interface CacheAble {
      * keyExpr = "'user:' + #id"    // 拼接字符串
      * </pre>
      * 
-     * @return SpEL表达式
+     * @return SpEL表达式，默认为空（回退到keyGenerator）
      */
     String keyExpr() default "";
 
     /**
      * 是否忽略缓存操作异常（容错降级）
-     * 
-     * <p>true：缓存操作失败时，降级到直接执行方法，保证业务不中断（推荐）
-     * <p>false：缓存操作失败时，抛出异常，中断业务流程
-     * 
-     * <p>适用场景：
-     * <ul>
-     *   <li>true - 生产环境推荐，缓存故障不影响业务</li>
-     *   <li>false - 开发/测试环境，快速发现缓存配置问题</li>
-     * </ul>
-     * 
+     *
+     * <p>true（默认）：缓存操作失败时降级为直接执行方法，保证业务不中断
+     * <p>false：缓存操作失败时抛出异常，便于在开发/测试阶段暴露缓存配置问题
+     *
      * @return 默认true
      */
     boolean ignoreException() default true;
@@ -165,7 +163,7 @@ public @interface CacheAble {
      * <p>配置项：
      * <ul>
      *   <li>TTL - 过期时间</li>
-     *   <li>dataType - 数据类型（String 已实现；Hash 规划中）</li>
+     *   <li>dataType - 数据类型（String已实现；Hash规划中）</li>
      * </ul>
      * 
      * @return L2缓存配置

@@ -71,6 +71,7 @@ public class BatchCacheAspect extends AbstractCacheAspect {
     /** 参数名发现器：用于 {@code inputParam} 按参数名取值（SpEL由父类 {@code spelParser} 处理）。 */
     private static final ParameterNameDiscoverer PARAMETER_NAME_DISCOVERER = new DefaultParameterNameDiscoverer();
     
+    /** 切入点：拦截标注 {@code @BatchCacheAble} 的方法。 */
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.BatchCacheAble)")
     public void batchCacheAblePointcut() {
     }

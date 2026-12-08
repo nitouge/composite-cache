@@ -33,7 +33,8 @@ public enum CacheModeEnum {
 
     ;
 
-    private String desc;
+    /** 中文描述（日志/端点展示用）。 */
+    private final String desc;
 
     /**
      * 根据缓存模式名称获取枚举

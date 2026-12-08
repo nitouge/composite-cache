@@ -27,6 +27,7 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
         super(cacheConfig);
     }
 
+    /** 按cacheSetting创建Guava L1缓存（manual/loading两种模式）。 */
     @Override
     public L1Cache build(String cacheName, CacheSetting cacheSetting) {
         if (cacheName == null || cacheName.isEmpty()) {
@@ -132,6 +133,7 @@ public class GuavaCacheProvider extends AbstractCacheProvider<L1Cache, Void> {
         } else {
             log.debug("Building loading Guava cache: cacheName={}", cacheName);
             return cacheBuilder.build(new CacheLoader<Object, Object>() {
+                /** Guava loader适配：直接委托给自定义CacheLoader。 */
                 @Override
                 public Object load(Object key) {
                     // Guava不允许load返回null；当cacheLoader.load返回null时

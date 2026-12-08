@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 public class SyncMessageSerializer {
 
+    /** 共享的Jackson实例（序列化/反序列化同步消息）。 */
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
     static {

@@ -81,6 +81,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
      */
     private CacheMetricsRecorder metricsRecorder = NoOpCacheMetricsRecorder.INSTANCE;
 
+    /** 注入指标记录器（仅L1-only部署时由CacheManager调用）。 */
     public void setMetricsRecorder(CacheMetricsRecorder metricsRecorder) {
         if (metricsRecorder != null) {
             this.metricsRecorder = metricsRecorder;
@@ -177,16 +178,19 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /** 回源加载器（manual模式为null）。 */
     @Override
     public CacheLoader<Object, Object> getCacheLoader() {
         return this.cacheLoader;
     }
 
+    /** 跨节点同步策略（未配置时为null）。 */
     @Override
     public CacheSyncPolicy<?> getCacheSyncPolicy() {
         return this.cacheSyncPolicy;
     }
 
+    /** 写L1并广播REFRESH；允许空值时登记NullValue簿记。 */
     @Override
     public void put(Object key, Object value) {
         if (!isAllowNullValues() && value == null) {
@@ -208,6 +212,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /** 删L1并广播EVICT，同时清理NullValue簿记。 */
     @Override
     public void evict(Object key) {
         log.debug("evict cache, cacheName={}, key={}", getCacheName(), key);
@@ -220,6 +225,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /** 清空L1并广播CLEAR。 */
     @Override
     public void clear() {
         if (log.isDebugEnabled()) {
@@ -234,6 +240,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /** 只删本地L1、不广播（供远端失效消息处理用）。 */
     @Override
     public void invalidateCache(Object key) {
         if (null == key) {
@@ -249,6 +256,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /** key是否存在（含NullValue占位）。 */
     @Override
     public boolean isExists(Object key) {
         boolean exist = nativeContainsKey(key);
@@ -258,6 +266,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         return exist;
     }
 
+    /** 当前L1条目数。 */
     @Override
     public long size() {
         return nativeSize();
@@ -305,6 +314,7 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
         }
     }
 
+    /** 取消周期任务（null安全，幂等）。 */
     private static void cancelFuture(ScheduledFuture<?> future) {
         if (future != null) {
             future.cancel(false);
@@ -313,30 +323,40 @@ public abstract class AbstractL1Cache extends AbstractAdaptingCache implements L
 
     /**
      * 构造L1同步消息（跨节点广播用）。
+     *
+     * <p>{@code action} 只是动作标签（put/evict/clear/RemoveNullValue），desc 会由
+     * {@link CacheSyncMessage#describe(String, String, Object)} 补齐缓存名与 key，
+     * 例如 {@code evict(cacheName=user, key=1)}，避免日志里只有 "evict" 这种缺少上下文的描述。
      */
-    protected CacheSyncMessage createSyncMessage(Object key, CacheSyncTypeEnum cacheSyncTypeEnum, String desc) {
+    protected CacheSyncMessage createSyncMessage(Object key, CacheSyncTypeEnum cacheSyncTypeEnum, String action) {
         return new CacheSyncMessage()
                 .setMsgSrc(getInstanceId())
                 .setCacheType(getCacheType())
                 .setCacheName(getCacheName())
                 .setKey(key)
                 .setCacheSyncType(cacheSyncTypeEnum)
-                .setMsgDesc(desc);
+                .setMsgDesc(CacheSyncMessage.describe(action, getCacheName(), key));
     }
 
     // ---------- 原生缓存原子操作（由具体实现提供）----------
 
     protected abstract void nativePut(Object key, Object storeValue);
 
+    /** 原生删除单个key（子类实现）。 */
     protected abstract void nativeInvalidate(Object key);
 
+    /** 原生清空（子类实现）。 */
     protected abstract void nativeInvalidateAll();
 
+    /** 原生条目数（子类实现）。 */
     protected abstract long nativeSize();
 
+    /** 原生是否包含key（子类实现）。 */
     protected abstract boolean nativeContainsKey(Object key);
 
+    /** 原生key视图（live视图，外泄前需包装）。 */
     protected abstract Set<Object> nativeKeys();
 
+    /** 原生value集合。 */
     protected abstract Collection<Object> nativeValues();
 }

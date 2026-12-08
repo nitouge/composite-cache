@@ -110,16 +110,19 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         }
     }
 
+    /** 缓存类型标识：L1类型 + L2类型（如 CAFFEINE + REDIS）。 */
     @Override
     public String getCacheType() {
         return l1Cache.getCacheType() + " + " + l2Cache.getCacheType();
     }
 
+    /** 组合缓存自身就是底层缓存对象的持有者，返回 this。 */
     @Override
     public CompositeCache getActualCache() {
         return this;
     }
 
+    /** 读：L1 → L2 → 未命中返回null（不回源）。 */
     @Override
     public Object get(Object key) {
         long startTime = System.nanoTime();
@@ -179,6 +182,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         }
     }
 
+    /** 只读探测：L1 → L2，不触发加载。 */
     @Override
     public Object getIfPresent(Object key) {
         // 从L1获取缓存。非空值直接命中；值为null时用isExists区分“命中空值(NullValue)”与“真未命中”，
@@ -210,6 +214,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         return value;
     }
 
+    /** 读：L1未命中时由L1加载器下沉到L2/回源（单飞由加载器保证）。 */
     @Override
     public <T> T get(Object key, Callable<T> valueLoader) {
         long startTime = System.nanoTime();
@@ -241,6 +246,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         return result;
     }
 
+    /** 写：先写L2再写L1（L2多实例共享，先写保证其它节点可见）。 */
     @Override
     public void put(Object key, Object value) {
         // 【重要】先更新L2，再更新L1
@@ -253,6 +259,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         }
     }
 
+    /** 删：先删L2再删L1，避免并发读把L2旧值回填L1；随后按配置触发延迟双删。 */
     @Override
     public void evict(Object key) {
         if (log.isDebugEnabled()) {
@@ -325,6 +332,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         }, delayMillis, TimeUnit.MILLISECONDS);
     }
 
+    /** 清空：先清L2再清L1。 */
     @Override
     public void clear() {
         if (log.isDebugEnabled()) {
@@ -335,6 +343,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         l1Cache.clear();
     }
 
+    /** L1或L2任一存在即视为存在。 */
     @Override
     public boolean isExists(Object key) {
         if (l1Cache.isExists(key)) {
@@ -343,11 +352,13 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         return l2Cache.isExists(key);
     }
 
+    /** 批量读：L1 → L2，不回源。 */
     @Override
     public <K, V> Map<K, V> batchGet(Map<K, Object> keyMap, boolean returnNullValueKey) {
         return this.batchGetOrLoadFromL1L2(keyMap, null, "batchGet", returnNullValueKey);
     }
 
+    /** 批量读：L1 → L2，仍未命中的key批量回源并回填。 */
     @Override
     public <K, V> Map<K, V> batchGetOrLoad(Map<K, Object> keyMap, Function<List<K>, Map<K, V>> valueLoader, boolean returnNullValueKey) {
         return this.batchGetOrLoadFromL1L2(keyMap, valueLoader, "batchGetOrLoad", returnNullValueKey);
@@ -468,6 +479,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         return this.filterNullValue(hitCacheMap, returnNullValueKey);
     }
 
+    /** 批量写：先批量写L2，再写L1。 */
     @Override
     public <V> void batchPut(Map<Object, V> dataMap) {
         if (dataMap == null || dataMap.isEmpty()) {
@@ -488,6 +500,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
         l1Cache.batchPut(new HashMap<>(dataMap));
     }
 
+    /** 批量删：先批量删L2，再删L1。 */
     @Override
     public <K> void batchEvict(Map<K, Object> keyMap) {
         if (keyMap == null || keyMap.isEmpty()) {

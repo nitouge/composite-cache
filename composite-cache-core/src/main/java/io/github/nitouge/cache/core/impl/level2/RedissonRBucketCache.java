@@ -439,6 +439,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         l2Write("put", () -> doPut(key, value));
     }
 
+    /** 仅当key不存在时写入（Redis端原子）；返回写入前的旧值。 */
     @Override
     public Object putIfAbsent(Object key, Object value) {
         if (!isAllowNullValues() && value == null) {
@@ -447,6 +448,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return l2Read(() -> doPutIfAbsent(key, value), null);
     }
 
+    /** 删除key。 */
     @Override
     public void evict(Object key) {
         l2Write("evict", () -> {
@@ -456,6 +458,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         });
     }
 
+    /** 按cacheName前缀批量删除（需use-prefix=true，基于SCAN）。 */
     @Override
     public void clear() {
         if (!redisConfig.isUsePrefix()) {
@@ -471,6 +474,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         });
     }
 
+    /** key是否存在。 */
     @Override
     public boolean isExists(Object key) {
         String cacheKey = buildKey(key);
@@ -487,6 +491,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return l2Read(() -> doBatchGet(keyMap, returnNullValueKey), fallback);
     }
 
+    /** 批量写（pipeline分批提交）。 */
     @Override
     public <V> void batchPut(Map<Object, V> dataMap) {
         if (dataMap == null || dataMap.isEmpty()) {
@@ -495,6 +500,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         l2Write("batchPut", () -> doBatchPut(dataMap));
     }
 
+    /** 批量删（pipeline分批提交）。 */
     @Override
     public <K> void batchEvict(Map<K, Object> keyMap) {
         if (keyMap == null || keyMap.isEmpty()) {
@@ -535,6 +541,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return redissonClient.getBucket(cacheKey);
     }
 
+    /** 当前是否为逻辑过期策略。 */
     private boolean isLogicalExpire() {
         return loadStrategy == RedisLoadStrategyEnum.LOGICAL_EXPIRE;
     }
@@ -612,6 +619,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
+    /** LOCK策略：本地锁+分布式锁，保证同一key只有一个线程回源。 */
     private Object loadWithLock(Object key, String cacheKey, RBucket<Object> bucket, Callable<?> valueLoader) {
         boolean tryLock = redisConfig.isTryLock();
         ReentrantLock localLock = localLocks.get(key, k -> new ReentrantLock());
@@ -717,6 +725,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
+    /** 逻辑过期：异步刷新（提交到刷新线程池，分布式锁单飞）。 */
     private void triggerAsyncRefresh(Object key, String cacheKey, Callable<?> valueLoader) {
         if (valueLoader == null) {
             return;
@@ -759,6 +768,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         setBucketWithExpire(bucket, storeValue, expire.getKey(), expire.getValue());
     }
 
+    /** putIfAbsent 的Redis端实现（兼容逻辑过期包装与各类TTL）。 */
     private Object doPutIfAbsent(Object key, Object value) {
         String cacheKey = buildKey(key);
         RBucket<Object> bucket = getBucket(cacheKey);
@@ -846,6 +856,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return hitMap;
     }
 
+    /** 批量写的实际执行体（pipeline分批）。 */
     private <V> void doBatchPut(Map<Object, V> dataMap) {
         log.debug("batchPut start, cacheName={}, size={}", getCacheName(), dataMap.size());
         List<List<Object>> partitions = Lists.partition(new ArrayList<>(dataMap.keySet()), redisConfig.getBatchSize());
@@ -883,6 +894,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         log.debug("batchPut done, cacheName={}, size={}", getCacheName(), dataMap.size());
     }
 
+    /** 批量删的实际执行体（pipeline分批，getAndDelete）。 */
     private <K> void doBatchEvict(Map<K, Object> keyMap) {
         log.debug("batchEvict start, cacheName={}, size={}", getCacheName(), keyMap.size());
         List<List<Map.Entry<K, Object>>> partitions = Lists.partition(
@@ -1021,6 +1033,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
+    /** L2写统一入口：按熔断状态决定执行或跳过。 */
     private void l2Write(String op, Runnable redisCall) {
         if (!degradeEnabled) {
             redisCall.run();
@@ -1044,6 +1057,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
+    /** 降级路径：不访问Redis，直接回源（可限并发）。 */
     private Object degraded(Object key, Callable<?> valueLoader) {
         metricsRecorder.recordException(getCacheName(), "l2-degraded");
         if (valueLoader == null) {
@@ -1071,6 +1085,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
+    /** 异常链中是否含Redis连接类异常（用于熔断判定）。 */
     private static boolean containsRedisError(Throwable t) {
         int depth = 0;
         while (t != null && depth++ < 16) {
@@ -1082,6 +1097,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return false;
     }
 
+    /** 计算写入TTL：NullValue用更短的TTL，正TTL叠加抖动，-1表示不过期。 */
     private Map.Entry<Long, TimeUnit> dealExpireTime(Object value) {
         if (value instanceof NullValueWrapper) {
             long seconds = Math.max(0, getNullValueExpireTimeSeconds());

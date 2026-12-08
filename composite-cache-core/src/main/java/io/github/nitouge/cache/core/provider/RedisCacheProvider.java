@@ -19,6 +19,7 @@ public class RedisCacheProvider extends AbstractCacheProvider<L2Cache, RedissonC
         super(cacheConfig);
     }
 
+    /** 按cacheSetting创建Redis L2缓存（当前仅String/RBucket）。 */
     @Override
     public L2Cache build(String cacheName, CacheSetting cacheSetting) {
         if (cacheSetting == null || cacheSetting.getL2CacheSetting() == null) {
@@ -34,6 +35,7 @@ public class RedisCacheProvider extends AbstractCacheProvider<L2Cache, RedissonC
         return this.buildRedisStringCache(cacheName, cacheSetting);
     }
 
+    /** 创建RBucket（String）实现；未注入RedissonClient时fail-fast。 */
     private L2Cache buildRedisStringCache(String cacheName, CacheSetting cacheSetting) {
         RedissonClient redissonClient = this.getActualCacheClient();
         if (redissonClient == null) {

@@ -28,6 +28,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class CacheAccessLog {
 
+    /** 专用访问日志logger（可单独开关；只打key不打value）。 */
     private static final Logger log = LoggerFactory.getLogger("io.github.nitouge.cache.access");
 
     private CacheAccessLog() {

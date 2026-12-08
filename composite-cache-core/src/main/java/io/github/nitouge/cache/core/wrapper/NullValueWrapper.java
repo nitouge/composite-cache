@@ -20,11 +20,13 @@ public class NullValueWrapper implements Serializable {
     public static final NullValueWrapper NULL_VALUE_WRAPPER = new NullValueWrapper();
 
 
+    /** 固定标记值的hash，所有空值占位彼此等价。 */
     @Override
     public int hashCode() {
         return NullValueWrapper.class.hashCode();
     }
 
+    /** 同类占位即相等（不比较内容）。 */
     @Override
     public boolean equals(Object obj) {
         // NullValue为无状态单例语义：任意NullValueWrapper实例彼此相等（含反序列化产生的新实例），
@@ -32,6 +34,7 @@ public class NullValueWrapper implements Serializable {
         return obj instanceof NullValueWrapper;
     }
 
+    /** 调试输出：标记为空值占位。 */
     @Override
     public String toString() {
         return "_NULL_";

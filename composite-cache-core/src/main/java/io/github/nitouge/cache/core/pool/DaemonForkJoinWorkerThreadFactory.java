@@ -22,9 +22,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class DaemonForkJoinWorkerThreadFactory implements ForkJoinPool.ForkJoinWorkerThreadFactory {
 
+    /** 日志。 */
     private static final Logger log = LoggerFactory.getLogger(DaemonForkJoinWorkerThreadFactory.class);
 
+    /** 线程名称前缀。 */
     private final String namePrefix;
+
+    /** 线程序号（从0开始递增）。 */
     private final AtomicInteger counter = new AtomicInteger(0);
 
     /** 使用默认线程名前缀 */
@@ -46,6 +50,7 @@ public final class DaemonForkJoinWorkerThreadFactory implements ForkJoinPool.For
         this.namePrefix = trimmed;
     }
 
+    /** 创建守护型ForkJoin工作线程。 */
     @Override
     public ForkJoinWorkerThread newThread(ForkJoinPool pool) {
         int seq = counter.incrementAndGet();

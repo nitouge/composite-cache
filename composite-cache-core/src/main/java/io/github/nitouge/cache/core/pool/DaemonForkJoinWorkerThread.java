@@ -18,6 +18,7 @@ import java.util.concurrent.ForkJoinWorkerThread;
  */
 final class DaemonForkJoinWorkerThread extends ForkJoinWorkerThread {
 
+    /** 日志。 */
     private static final Logger log = LoggerFactory.getLogger(DaemonForkJoinWorkerThread.class);
 
     DaemonForkJoinWorkerThread(ForkJoinPool pool, String threadName) {
@@ -58,8 +59,10 @@ final class DaemonForkJoinWorkerThread extends ForkJoinWorkerThread {
 
         static final UncaughtExceptionLogger INSTANCE = new UncaughtExceptionLogger();
 
+        /** 未捕获异常日志。 */
         private static final Logger log = LoggerFactory.getLogger(UncaughtExceptionLogger.class);
 
+    /** 未捕获异常统一记录，避免线程静默退出。 */
         @Override
         public void uncaughtException(Thread t, Throwable e) {
             log.error("Uncaught exception in ForkJoinWorkerThread [{}]: {}", t.getName(), e.getMessage(), e);

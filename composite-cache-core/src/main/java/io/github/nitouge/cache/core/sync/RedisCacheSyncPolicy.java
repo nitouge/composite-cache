@@ -47,8 +47,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient> {
 
+    /** 启动标记，保证run()只注册一次。 */
     private final AtomicBoolean started = new AtomicBoolean(false);
 
+    /** 发布/订阅用的topic（run时创建）。 */
     private RTopic rTopic;
 
     /**
@@ -56,6 +58,7 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
      */
     private static final ThreadPoolExecutor PUBLISH_EXECUTOR = ThreadPoolRegistry.getPool("redis-msg-publish");
 
+    /** 启动：注册topic监听（重复调用幂等）。 */
     @Override
     public void run() {
         if (!started.compareAndSet(false, true)) {
@@ -84,6 +87,7 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
         }
     }
 
+    /** 发布消息：async异步/否则同步，并用分布式锁去重。 */
     @Override
     public void publish(CacheSyncMessage message) {
         if (message == null) {
@@ -132,7 +136,7 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
                 log.error("Interrupted while publishing message, lockName={}", lockName, e);
             } finally {
                 // 租约lockTimeout可能在Redis抖动/发布耗时过长时先于unlock到期，
-                // isHeldByCurrentThread() 只是本地判断，此时真正unlock会抛
+                // isHeldByCurrentThread()只是本地判断，此时真正unlock会抛
                 // IllegalMonitorStateException；锁已自动释放，无需也不能再解锁。
                 if (locked && lock.isHeldByCurrentThread()) {
                     try {
@@ -147,12 +151,14 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
         }
     }
 
+    /** 去重锁名：cacheName:key:同步类型。 */
     private String buildLockName(CacheSyncMessage message) {
         return message.getCacheName() + CacheConsts.SPLIT_SINGLE +
                message.getKey() + CacheConsts.SPLIT_SINGLE +
                message.getCacheSyncType().name();
     }
 
+    /** 关闭：移除topic监听。 */
     @Override
     public void close() {
         if (started.compareAndSet(true, false)) {

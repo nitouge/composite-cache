@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
 
+    /** 实际记录器列表（构造时过滤掉null与自身）。 */
     private final List<CacheMetricsRecorder> delegates;
 
     public CompositeCacheMetricsRecorder(List<CacheMetricsRecorder> delegates) {
@@ -34,10 +35,12 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         this(delegates == null ? null : Arrays.asList(delegates));
     }
 
+    /** 是否没有任何后端（为空时可用NoOp跳过）。 */
     public boolean isEmpty() {
         return delegates.isEmpty();
     }
 
+    /** 命中次数扇出到所有后端。 */
     @Override
     public void recordHit(String cacheName, String level) {
         for (CacheMetricsRecorder d : delegates) {
@@ -45,6 +48,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 未命中次数扇出到所有后端。 */
     @Override
     public void recordMiss(String cacheName) {
         for (CacheMetricsRecorder d : delegates) {
@@ -52,6 +56,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 淘汰次数扇出到所有后端。 */
     @Override
     public void recordEviction(String cacheName) {
         for (CacheMetricsRecorder d : delegates) {
@@ -59,6 +64,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 批量命中（count）扇出到所有后端。 */
     @Override
     public void recordHit(String cacheName, String level, int count) {
         for (CacheMetricsRecorder d : delegates) {
@@ -66,6 +72,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 批量未命中（count）扇出到所有后端。 */
     @Override
     public void recordMiss(String cacheName, int count) {
         for (CacheMetricsRecorder d : delegates) {
@@ -73,6 +80,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 批量淘汰（count）扇出到所有后端。 */
     @Override
     public void recordEviction(String cacheName, int count) {
         for (CacheMetricsRecorder d : delegates) {
@@ -80,6 +88,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 操作耗时扇出到所有后端。 */
     @Override
     public void recordLatency(String cacheName, String operation, long duration, TimeUnit unit) {
         for (CacheMetricsRecorder d : delegates) {
@@ -87,6 +96,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 回源耗时/成败扇出到所有后端。 */
     @Override
     public void recordLoad(String cacheName, long duration, TimeUnit unit, boolean success) {
         for (CacheMetricsRecorder d : delegates) {
@@ -94,6 +104,7 @@ public class CompositeCacheMetricsRecorder implements CacheMetricsRecorder {
         }
     }
 
+    /** 异常次数扇出到所有后端。 */
     @Override
     public void recordException(String cacheName, String operation) {
         for (CacheMetricsRecorder d : delegates) {

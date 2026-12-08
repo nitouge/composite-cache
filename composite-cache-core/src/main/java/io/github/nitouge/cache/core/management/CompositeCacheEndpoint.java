@@ -46,6 +46,7 @@ import java.util.TreeMap;
 @Endpoint(id = "compositecache")
 public class CompositeCacheEndpoint {
 
+    /** 被管理的缓存管理器。 */
     private final CacheManager cacheManager;
 
     /**
@@ -173,6 +174,7 @@ public class CompositeCacheEndpoint {
         return m;
     }
 
+    /** 把单缓存统计转成端点输出的字段表。 */
     private Map<String, Object> toStatsMap(CacheStats s) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("hitCount", s.getHitCount());
@@ -185,6 +187,7 @@ public class CompositeCacheEndpoint {
         return m;
     }
 
+    /** 把全局统计转成端点输出的字段表。 */
     private Map<String, Object> toGlobalMap(GlobalCacheStats g) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("totalHits", g.getTotalHits());

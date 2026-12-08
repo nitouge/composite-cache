@@ -31,8 +31,10 @@ public enum CacheSyncTypeEnum {
      */
     REFRESH("异步加载刷新");
 
+    /** 中文描述（日志展示用）。 */
     private final String label;
 
+    /** 按枚举名解析同步类型；名称非法时抛IllegalArgumentException。 */
     public static CacheSyncTypeEnum getCacheSyncTypeEnum(String syncType) {
         for (CacheSyncTypeEnum cacheSyncTypeEnum : CacheSyncTypeEnum.values()) {
             if (cacheSyncTypeEnum.name().equals(syncType)) {

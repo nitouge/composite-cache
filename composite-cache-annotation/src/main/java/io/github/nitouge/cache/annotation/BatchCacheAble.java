@@ -44,7 +44,7 @@ public @interface BatchCacheAble {
     String cacheName();
     
     /**
-     * Key提取器表达式（SpEL）
+     * Key提取器表达式（必填，SpEL）
      * <p>从返回的对象中提取Key
      * 
      * <p>示例：
@@ -85,8 +85,8 @@ public @interface BatchCacheAble {
     /**
      * 是否忽略缓存操作异常
      * 
-     * <p>true：缓存操作失败时，降级到直接执行方法（推荐）
-     * <p>false：缓存操作失败时，抛出异常
+     * <p>true（默认）：缓存操作失败时降级为直接执行方法
+     * <p>false：缓存操作失败时抛出异常
      * 
      * @return 默认 true
      */

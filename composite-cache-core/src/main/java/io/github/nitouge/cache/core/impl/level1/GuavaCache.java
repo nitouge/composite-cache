@@ -58,21 +58,25 @@ public class GuavaCache extends AbstractL1Cache {
         init(cacheConfig.getGuava());
     }
 
+    /** 缓存类型标识：GUAVA。 */
     @Override
     public String getCacheType() {
         return CacheTypeEnum.GUAVA.name();
     }
 
+    /** 返回原生Guava缓存对象。 */
     @Override
     public com.google.common.cache.Cache<Object, Object> getActualCache() {
         return this.guavaCache;
     }
 
+    /** 是否为LoadingCache模式（原生缓存是LoadingCache且注入了加载器）。 */
     @Override
     public boolean isLoadingCache() {
         return this.guavaCache instanceof LoadingCache && null != getCacheLoader();
     }
 
+    /** 读：LoadingCache会走加载器；manual模式等价getIfPresent。 */
     @Override
     public Object get(Object key) {
         if (isLoadingCache()) {
@@ -86,6 +90,7 @@ public class GuavaCache extends AbstractL1Cache {
         return fromCacheValue(this.guavaCache.getIfPresent(key));
     }
 
+    /** 只读探测，不触发加载；顺带记录L1命中统计。 */
     @Override
     public Object getIfPresent(Object key) {
         Object raw = this.guavaCache.getIfPresent(key);
@@ -93,6 +98,7 @@ public class GuavaCache extends AbstractL1Cache {
         return fromCacheValue(raw);
     }
 
+    /** 未命中时用valueLoader加载并回填（同一key单飞）。 */
     @SuppressWarnings("unchecked")
     @Override
     public <T> T get(Object key, Callable<T> callable) {
@@ -173,6 +179,7 @@ public class GuavaCache extends AbstractL1Cache {
         );
     }
 
+    /** 同步刷新单个key（仅LoadingCache生效）。 */
     @Override
     public void refresh(Object key) {
         if (isLoadingCache()) {
@@ -185,6 +192,7 @@ public class GuavaCache extends AbstractL1Cache {
         }
     }
 
+    /** 刷新全部key。 */
     @Override
     public void refreshAll() {
         if (isLoadingCache()) {
@@ -197,6 +205,7 @@ public class GuavaCache extends AbstractL1Cache {
         }
     }
 
+    /** 仅刷新指定key。 */
     @Override
     public void refreshExpiredCache(Object key) {
         if (isLoadingCache()) {
@@ -208,6 +217,7 @@ public class GuavaCache extends AbstractL1Cache {
         }
     }
 
+    /** 扫描全部key并刷新过期项，带单次时间预算。 */
     @Override
     public void refreshAllExpiredCache() {
         if (!isLoadingCache()) {
@@ -250,6 +260,7 @@ public class GuavaCache extends AbstractL1Cache {
         }
     }
 
+    /** 批量读：只查L1不触发加载；NullValue按需保留。 */
     @SuppressWarnings("unchecked")
     @Override
     public <K, V> Map<K, V> batchGet(Map<K, Object> keyMap, boolean returnNullValueKey) {
@@ -289,31 +300,37 @@ public class GuavaCache extends AbstractL1Cache {
         guavaCache.put(key, storeValue);
     }
 
+    /** 原生删除单个key。 */
     @Override
     protected void nativeInvalidate(Object key) {
         guavaCache.invalidate(key);
     }
 
+    /** 原生清空。 */
     @Override
     protected void nativeInvalidateAll() {
         guavaCache.invalidateAll();
     }
 
+    /** 原生条目数。 */
     @Override
     protected long nativeSize() {
         return guavaCache.size();
     }
 
+    /** 原生是否包含key。 */
     @Override
     protected boolean nativeContainsKey(Object key) {
         return guavaCache.asMap().containsKey(key);
     }
 
+    /** 原生key视图（live视图）。 */
     @Override
     protected Set<Object> nativeKeys() {
         return guavaCache.asMap().keySet();
     }
 
+    /** 原生value集合。 */
     @Override
     protected Collection<Object> nativeValues() {
         return guavaCache.asMap().values();

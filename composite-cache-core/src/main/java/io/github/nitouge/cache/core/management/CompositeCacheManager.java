@@ -38,18 +38,46 @@ import java.util.concurrent.ScheduledExecutorService;
  * <p>实现 {@link InitializingBean} 在初始化时启动L1的同步策略（注册RTopic监听 + 可能的补偿线程），
  * 实现 {@link DisposableBean} 在销毁时关闭这些后台资源，避免上下文关闭/重建时监听器与线程泄漏。
  *
+ * <p>线程安全：缓存容器是并发Map，同一cacheName的创建由 {@code computeIfAbsent} 串行化；
+ * 创建后的 {@link Cache} 实例本身线程安全，可被任意线程共享使用。
+ *
  */
 @Slf4j
 public class CompositeCacheManager implements CacheManager, InitializingBean, DisposableBean {
 
-    private final Map<String, Cache> cacheContainer = new ConcurrentHashMap<>(16);
+    /**
+     * 缓存实例容器：{@code cacheName -> Cache}。
+     *
+     * <p>并发安全；{@link #getMissingCache} 通过 {@link ConcurrentHashMap#computeIfAbsent} 保证同一
+     * cacheName只会被创建一次——并发首次访问时不会重复构建，也不会出现"两个实例并存、其中一个被覆盖丢失"。
+     *
+     * <p>初始容量32：注意这里的参数是"预期条目数"，不是表大小——ConcurrentHashMap会按
+     * {@code tableSizeFor(32 + (32 >>> 1) + 1)} 预分配表容量64，配合0.75装载因子，
+     * 前47个cacheName不会触发扩容、第48个才翻倍到128（实测sizeCtl=48）。
+     * 按业务领域拆分的微服务通常有十几个到几十个cacheName，32足够覆盖；
+     * 表数组在首次put时才分配（64个槽位约256B），对单机小服务也几乎无额外开销。
+     */
+    private final Map<String, Cache> cacheContainer = new ConcurrentHashMap<>(32);
 
+    /**
+     * 全局缓存配置（只读）：instanceId、cacheMode、同步策略、降级/一致性等运行期参数都从这里取。
+     */
     private final CacheConfig cacheConfig;
 
+    /**
+     * L1/L2 provider与同步策略的一次性装配结果（见 {@link CacheProviderHolder}），
+     * 缓存实例的真正创建都委托给它。
+     */
     private final CacheProviderHolder cacheProviderHolder;
 
+    /**
+     * L2（Redis）客户端；仅L1模式或未提供RedissonClient时为 {@code null}。
+     */
     private final RedissonClient redissonClient;
 
+    /**
+     * 统一指标记录器（可选）：新建缓存时按类型注入；为 {@code null} 时不记录指标，缓存本身照常工作。
+     */
     @Setter
     private CacheMetricsRecorder metricsRecorder;
 
@@ -77,6 +105,16 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
      */
     private CacheSyncPolicy<?> startedSyncPolicy;
 
+    /**
+     * 创建管理器并完成一次性装配：解析cacheMode、构建L1/L2 provider与跨节点同步策略
+     * （装配细节见 {@link CacheProviderHolder}）。
+     *
+     * <p>构造期<b>不创建任何 {@link Cache} 实例</b>，只准备工厂；缓存按cacheName在首次访问时懒加载创建，
+     * 因此本类的构造开销与业务缓存数量无关。
+     *
+     * @param cacheConfig    全局缓存配置，不能为 {@code null}；其中instanceId用于过滤本实例广播的同步消息
+     * @param redissonClient L2（Redis）客户端；为 {@code null} 时按配置降级为仅L1
+     */
     public CompositeCacheManager(CacheConfig cacheConfig, RedissonClient redissonClient) {
         this.cacheConfig = cacheConfig;
         this.redissonClient = redissonClient;

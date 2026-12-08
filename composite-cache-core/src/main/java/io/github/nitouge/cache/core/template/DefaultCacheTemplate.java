@@ -22,6 +22,7 @@ import java.util.function.Function;
 @Slf4j
 public class DefaultCacheTemplate implements CacheTemplate {
 
+    /** 缓存管理器。 */
     private final CacheManager cacheManager;
 
     public DefaultCacheTemplate(CacheManager cacheManager) {
@@ -39,6 +40,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
         return (V) cache.get(key, loader);
     }
 
+    /** 读：只查缓存，未命中返回null。 */
     @SuppressWarnings("unchecked")
     @Override
     public <K, V> V get(String cacheName, K key) {
@@ -49,6 +51,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
         return (V) cache.getIfPresent(key);
     }
 
+    /** 写：缓存不存在时按默认配置动态创建。 */
     @Override
     public <K, V> void put(String cacheName, K key, V value) {
         Cache cache = getOrCreateCache(cacheName);
@@ -59,6 +62,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
         cache.put(key, value);
     }
 
+    /** 删：缓存不存在则忽略。 */
     @Override
     public <K> void evict(String cacheName, K key) {
         Cache cache = cacheManager.getCache(cacheName);
@@ -68,12 +72,14 @@ public class DefaultCacheTemplate implements CacheTemplate {
         cache.evict(key);
     }
 
+    /** 是否存在。 */
     @Override
     public <K> boolean exists(String cacheName, K key) {
         Cache cache = cacheManager.getCache(cacheName);
         return cache != null && cache.isExists(key);
     }
 
+    /** 清空缓存。 */
     @Override
     public void clear(String cacheName) {
         Cache cache = cacheManager.getCache(cacheName);
@@ -89,6 +95,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
         return batchGet(cacheName, keys, null);
     }
 
+    /** 批量读（不回源）；keyBuilder为空表示key可直接使用。 */
     @Override
     public <K, V> Map<K, V> batchGet(String cacheName, List<K> keys, Function<K, Object> keyBuilder) {
         if (keys == null || keys.isEmpty()) {
@@ -101,11 +108,13 @@ public class DefaultCacheTemplate implements CacheTemplate {
         return cache.batchGet(keys, keyBuilder);
     }
 
+    /** 批量读，未命中的key批量回源。 */
     @Override
     public <K, V> Map<K, V> batchGetOrLoad(String cacheName, List<K> keys, Function<List<K>, Map<K, V>> loader) {
         return batchGetOrLoad(cacheName, keys, null, loader);
     }
 
+    /** 批量读，未命中的key批量回源（支持自定义key）。 */
     @Override
     public <K, V> Map<K, V> batchGetOrLoad(String cacheName, List<K> keys, Function<K, Object> keyBuilder, Function<List<K>, Map<K, V>> loader) {
         if (keys == null || keys.isEmpty()) {
@@ -118,11 +127,13 @@ public class DefaultCacheTemplate implements CacheTemplate {
         return cache.batchGetOrLoad(keys, keyBuilder, loader, false);
     }
 
+    /** 批量写。 */
     @Override
     public <K, V> void batchPut(String cacheName, Map<K, V> dataMap) {
         batchPut(cacheName, dataMap, null);
     }
 
+    /** 批量写（支持自定义key）。 */
     @Override
     public <K, V> void batchPut(String cacheName, Map<K, V> dataMap, Function<K, Object> keyBuilder) {
         if (dataMap == null || dataMap.isEmpty()) {
@@ -135,11 +146,13 @@ public class DefaultCacheTemplate implements CacheTemplate {
         cache.batchPut(dataMap, keyBuilder);
     }
 
+    /** 批量删。 */
     @Override
     public <K> void batchEvict(String cacheName, List<K> keys) {
         batchEvict(cacheName, keys, null);
     }
 
+    /** 批量删（支持自定义key）。 */
     @Override
     public <K> void batchEvict(String cacheName, List<K> keys, Function<K, Object> keyBuilder) {
         if (keys == null || keys.isEmpty()) {
@@ -152,6 +165,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
         cache.batchEvict(keys, keyBuilder);
     }
 
+    /** 批量取主数据后挂载关联数据；关联加载失败不影响主数据返回。 */
     @Override
     public <K, V, R> List<V> batchGetOrLoadWithRelated(String cacheName,
                                                        List<K> keys,
@@ -182,6 +196,7 @@ public class DefaultCacheTemplate implements CacheTemplate {
         }
     }
 
+    /** 取缓存；不存在则按默认配置动态创建。 */
     private Cache getOrCreateCache(String cacheName) {
         Cache cache = cacheManager.getCache(cacheName);
         if (cache == null) {

@@ -16,8 +16,10 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Slf4j
 public final class NullValueClearSupport {
 
+    /** 共享的清理调度器（懒初始化，volatile双重检查）。 */
     private static volatile ScheduledExecutorService scheduler;
 
+    /** 默认核心线程数（CPU核数的1/4，至少2）。 */
     private static final int DEFAULT_CORE_POOL_SIZE = Math.max(2, Runtime.getRuntime().availableProcessors() / 4);
 
     private NullValueClearSupport() {

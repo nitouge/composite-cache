@@ -37,14 +37,19 @@ import java.util.function.Function;
 @Slf4j
 public class ValueLoadFunction implements Function<Object, Object> {
 
+    /** 本实例标识（同步消息来源）。 */
     private final String instanceId;
     
+    /** 缓存类型（随同步消息带给对端）。 */
     private final String cacheType;
     
+    /** 缓存名。 */
     private final String cacheName;
     
+    /** L2缓存；为null表示无L2，直接回源。 */
     private final L2Cache l2Cache;
     
+    /** 同步策略；为null表示不广播。 */
     private final CacheSyncPolicy<?> cacheSyncPolicy;
 
     /**
@@ -168,12 +173,16 @@ public class ValueLoadFunction implements Function<Object, Object> {
     
     /**
      * 发送缓存同步消息
+     *
+     * <p>desc由 {@link CacheSyncMessage#describe(String, String, Object)} 带上cacheName/key，
+     * 与L1自身的put/evict消息保持同一格式（此前只有"AfterLoadValue"这类动作名，缺上下文）。
      */
-    private void publishSyncMessage(Object key, String description) {
+    private void publishSyncMessage(Object key, String action) {
         try {
             CacheSyncMessage message = new CacheSyncMessage(
-                    instanceId, cacheType, cacheName, 
-                    CacheSyncTypeEnum.REFRESH, key, description
+                    instanceId, cacheType, cacheName,
+                    CacheSyncTypeEnum.REFRESH, key,
+                    CacheSyncMessage.describe(action, cacheName, key)
             );
             cacheSyncPolicy.publish(message);
         } catch (Exception e) {

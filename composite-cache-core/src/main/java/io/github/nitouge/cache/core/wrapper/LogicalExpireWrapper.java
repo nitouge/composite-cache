@@ -17,6 +17,7 @@ import java.io.Serializable;
 @Getter
 public class LogicalExpireWrapper implements Serializable {
 
+    /** 序列化版本号。 */
     private static final long serialVersionUID = 1L;
 
     /**
@@ -46,6 +47,7 @@ public class LogicalExpireWrapper implements Serializable {
         return nowMillis > logicalExpireAt;
     }
 
+    /** 逻辑过期时间是否已到。 */
     public boolean isExpired() {
         return isExpired(System.currentTimeMillis());
     }

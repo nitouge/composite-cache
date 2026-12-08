@@ -22,12 +22,16 @@ import java.util.concurrent.TimeUnit;
 @AllArgsConstructor
 public class CacheSetting implements Serializable {
 
+    /** 序列化版本号。 */
     private static final long serialVersionUID = 1L;
 
+    /** 缓存模式；为null时回退全局配置。 */
     private CacheModeEnum cacheModeEnum;
 
+    /** L1子设置（仅用L2时可为null）。 */
     private L1CacheSetting l1CacheSetting;
 
+    /** L2子设置（仅用L1时可为null）。 */
     private L2CacheSetting l2CacheSetting;
 
     /**

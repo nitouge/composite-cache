@@ -15,6 +15,13 @@ import java.util.Properties;
 import java.util.UUID;
 
 
+/**
+ * 全局缓存配置根对象（对应 {@code composite-cache.config.*}）。
+ *
+ * <p>包含缓存模式、L1/L2参数、跨节点同步、一致性与防穿透等子配置，
+ * 由starter完成YAML绑定后注入 {@code CacheManager} 等组件。
+ *
+ */
 @Getter
 @Setter
 @Accessors(chain = true)
@@ -24,7 +31,8 @@ public class CacheConfig {
     /**
      * 缓存实例id，默认值为前缀 + 随机UUID（去掉连字符）
      */
-    private String instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + UUID.randomUUID().toString().replace("-", "");
+    private String instanceId = CacheConsts.CACHE_INSTANCE_PREFIX +
+            UUID.randomUUID().toString().replace("-", "");
 
     /**
      * 是否存储空值，设置为true时，可防止缓存穿透
@@ -59,18 +67,25 @@ public class CacheConfig {
      */
     private CacheModeEnum cacheMode = CacheModeEnum.L1_L2;
 
+    /** L1/L2缓存类型组合配置。 */
     private final CompositeConfig composite = new CompositeConfig();
 
+    /** Caffeine（L1）配置。 */
     private final CaffeineConfig caffeine = new CaffeineConfig();
 
+    /** Guava（L1）配置。 */
     private final GuavaConfig guava = new GuavaConfig();
 
+    /** Redis（L2）配置。 */
     private final RedisConfig redis = new RedisConfig();
 
+    /** 跨节点缓存同步配置。 */
     private final CacheSyncPolicyConfig cacheSyncPolicy = new CacheSyncPolicyConfig();
 
+    /** 一致性增强配置（延迟双删、删除补偿等）。 */
     private final ConsistencyConfig consistency = new ConsistencyConfig();
 
+    /** 防穿透配置（布隆过滤器等）。 */
     private final PenetrationConfig penetration = new PenetrationConfig();
 
 

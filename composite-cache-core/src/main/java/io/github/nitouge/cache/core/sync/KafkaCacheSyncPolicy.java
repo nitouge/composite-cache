@@ -41,11 +41,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Slf4j
 public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
 
+    /** 启动标记，保证run()只执行一次（close后可重启）。 */
     private final AtomicBoolean started = new AtomicBoolean(false);
+
+    /** Kafka生产者（发布同步消息）。 */
     private KafkaProducer<String, String> producer;
+
+    /** Kafka消费者（消费同步消息）。 */
     private KafkaConsumer<String, String> consumer;
+
+    /** 消费者轮询线程（close时中断）。 */
     private Thread consumerThread;
 
+    /** 启动：创建producer/consumer并拉起消费线程（幂等）。 */
     @Override
     public void run() {
         if (!started.compareAndSet(false, true)) {
@@ -129,6 +137,7 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
         }
     }
 
+    /** 发布消息：按async决定异步/同步发送。 */
     @Override
     public void publish(CacheSyncMessage message) {
         if (message == null) {
@@ -181,6 +190,7 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
         }
     }
 
+    /** 关闭：停止消费线程并释放producer/consumer。 */
     @Override
     public void close() {
         if (started.compareAndSet(true, false)) {
@@ -262,10 +272,12 @@ public class KafkaCacheSyncPolicy extends AbstractCacheSyncPolicy<Void> {
         return props;
     }
 
+    /** 从source拷贝单个非空属性到target（无默认值）。 */
     private void setProp(Properties source, Properties target, String key) {
         setProp(source, target, key, null);
     }
 
+    /** 从source拷贝单个非空属性到target，缺失时用默认值。 */
     private void setProp(Properties source, Properties target, String key, String defaultValue) {
         String value = source.getProperty(key, defaultValue);
         if (value == null || value.trim().isEmpty()) {

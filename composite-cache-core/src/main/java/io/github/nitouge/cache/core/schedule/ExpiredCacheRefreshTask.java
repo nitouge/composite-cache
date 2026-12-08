@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ExpiredCacheRefreshTask implements Runnable {
 
+    /** 被刷新的L1缓存。 */
     private final L1Cache l1Cache;
 
     public ExpiredCacheRefreshTask(L1Cache l1Cache) {
@@ -25,6 +26,7 @@ public class ExpiredCacheRefreshTask implements Runnable {
         this.l1Cache = l1Cache;
     }
 
+    /** 触发一次过期缓存刷新（异常仅记日志，不影响后续调度）。 */
     @Override
     public void run() {
         try {

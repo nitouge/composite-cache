@@ -26,6 +26,7 @@ import java.util.Objects;
  */
 public class RunnableMdcWrapper implements Runnable, Serializable {
 
+    /** 序列化版本号。 */
     private static final long serialVersionUID = 1L;
 
     /** 被包装的原始任务（不可为null） */
@@ -65,6 +66,7 @@ public class RunnableMdcWrapper implements Runnable, Serializable {
                 : Collections.emptyMap();
     }
 
+    /** 携带提交时的MDC上下文执行任务。 */
     @Override
     public void run() {
         Map<String, String> oldContext = MdcUtils.beforeExecution(contextSnapshot);

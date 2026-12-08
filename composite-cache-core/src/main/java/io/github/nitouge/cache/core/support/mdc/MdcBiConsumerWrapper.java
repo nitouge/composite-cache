@@ -52,6 +52,7 @@ public class MdcBiConsumerWrapper<T> implements BiConsumer<T, Throwable> {
                 : Collections.emptyMap();
     }
 
+    /** 携带MDC上下文执行回调，异常不外抛。 */
     @Override
     public void accept(T result, Throwable throwable) {
         Map<String, String> oldContext = MdcUtils.beforeExecution(contextSnapshot);

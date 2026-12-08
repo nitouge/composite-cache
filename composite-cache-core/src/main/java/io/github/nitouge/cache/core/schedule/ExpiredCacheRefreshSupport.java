@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 @Slf4j
 public final class ExpiredCacheRefreshSupport {
 
+    /** 共享的过期刷新调度器（懒初始化）。 */
     private static volatile ScheduledExecutorService scheduler;
 
     private ExpiredCacheRefreshSupport() {

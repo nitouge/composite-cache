@@ -17,10 +17,13 @@ import lombok.Getter;
 @Getter
 public abstract class AbstractCacheProvider<T extends Cache, C> implements CacheProvider<T, C> {
 
+    /** 全局配置（只读）。 */
     private final CacheConfig cacheConfig;
 
+    /** 同步策略（仅L1 provider注入）。 */
     private CacheSyncPolicy<?> cacheSyncPolicy;
 
+    /** 实际客户端（L2为RedissonClient，volatile保证可见性）。 */
     private volatile C actualCacheClient;
 
     public AbstractCacheProvider(CacheConfig cacheConfig) {
@@ -30,12 +33,14 @@ public abstract class AbstractCacheProvider<T extends Cache, C> implements Cache
         this.cacheConfig = cacheConfig;
     }
 
+    /** 注入跨节点同步策略（仅L1 provider使用）。 */
     @Override
     public CacheProvider<T, C> setCacheSyncPolicy(CacheSyncPolicy<?> cacheSyncPolicy) {
         this.cacheSyncPolicy = cacheSyncPolicy;
         return this;
     }
 
+    /** 注入实际客户端（L2为RedissonClient）。 */
     @Override
     public CacheProvider<T, C> setActualCacheClient(C actualCacheClient) {
         this.actualCacheClient = actualCacheClient;

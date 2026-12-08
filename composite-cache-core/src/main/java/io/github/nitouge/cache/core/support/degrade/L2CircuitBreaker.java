@@ -1,5 +1,6 @@
 package io.github.nitouge.cache.core.support.degrade;
 
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -30,16 +31,24 @@ public class L2CircuitBreaker {
         CLOSED, OPEN, HALF_OPEN
     }
 
+    /** 是否启用熔断降级。
+     */
+    @Getter
     private final boolean enabled;
 
+    /** 连续失败达到该次数后打开熔断。 */
     private final int failureThreshold;
 
+    /** 熔断打开持续时长（ms），到期转入半开试探。 */
     private final long openMillis;
 
+    /** 当前状态（volatile：读路径无锁读取）。 */
     private volatile State state = State.CLOSED;
 
+    /** 连续失败计数（成功即清零）。 */
     private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
 
+    /** 本次OPEN的开启时间戳，用于判断是否到期进入半开。 */
     private final AtomicLong openedAt = new AtomicLong(0L);
 
     /**
@@ -53,10 +62,7 @@ public class L2CircuitBreaker {
         this.openMillis = openMillis > 0 ? openMillis : 10_000L;
     }
 
-    public boolean isEnabled() {
-        return enabled;
-    }
-
+    /** 当前熔断状态（CLOSED/OPEN/HALF_OPEN）。 */
     public State state() {
         return state;
     }

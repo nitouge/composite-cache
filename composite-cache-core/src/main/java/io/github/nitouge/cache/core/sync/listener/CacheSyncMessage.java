@@ -20,6 +20,7 @@ import java.util.Map;
 @Accessors(chain = true)
 public class CacheSyncMessage implements Serializable {
 
+    /** 序列化版本号。 */
     private static final long serialVersionUID = -1L;
 
     /**
@@ -28,19 +29,32 @@ public class CacheSyncMessage implements Serializable {
      * <p>与 {@link #instanceId} 同源：二者只表示"发送方实例"，由 {@link #setMsgSrc(String)} /
      * {@link #setInstanceId(String)} 同步维护，避免发送方只设其中一个、接收方按另一个过滤导致自过滤失效。
      */
-    private String msgSrc;// 缓存同步消息来源
+    private String msgSrc;
 
-    private String cacheType;// 缓存类型
+    /** 缓存类型。 */
+    private String cacheType;
 
-    private String cacheName;// 缓存名称
+    /** 缓存名称。 */
+    private String cacheName;
 
-    private CacheSyncTypeEnum cacheSyncType;// 操作类型 refresh/clear
+    /** 操作类型 refresh/clear。 */
+    private CacheSyncTypeEnum cacheSyncType;
 
-    private Object key;// 缓存key
+    /** 缓存key。 */
+    private Object key;
 
+    /** 发送方MDC上下文快照（消费端用于恢复日志链路）。 */
     private Map<String, String> mdcContextMap;
 
-    private String msgDesc;// 描述 用于标记发起消息的触发方法，便于排查问题
+    /**
+     * 描述：标记发起本条消息的触发动作与上下文，便于排查问题。
+     *
+     * <p>由 {@link #describe(String, String, Object)} 统一生成，形如
+     * {@code evict(cacheName=user, key=1)}、{@code clear(cacheName=user)}。
+     * 虽然 {@link #cacheName}/{@link #key} 已是独立字段，但desc会出现在单行日志与 {@link #toString()} 中，
+     * 自带缓存名才能一眼看出"是哪个缓存的哪次操作"，不必再回头对照其它字段。
+     */
+    private String msgDesc;
     
     // ==================== 增强字段（版本号+重试机制） ====================
     
@@ -90,6 +104,23 @@ public class CacheSyncMessage implements Serializable {
     }
 
     /**
+     * 构造带上下文的desc：{@code action(cacheName=..., key=...)}，key为空时省略key段。
+     *
+     * @param action    触发动作，如put / evict / clear / AfterPutL2Cache
+     * @param cacheName 缓存名
+     * @param key       缓存key；全局操作（clear）可为 {@code null}
+     * @return 便于排查的单行描述
+     */
+    public static String describe(String action, String cacheName, Object key) {
+        StringBuilder desc = new StringBuilder();
+        desc.append(action).append("(cacheName=").append(cacheName);
+        if (key != null) {
+            desc.append(", key=").append(key);
+        }
+        return desc.append(')').toString();
+    }
+
+    /**
      * 设置消息来源（同时同步 {@link #instanceId}，保持"来源标识"只有一个事实来源）。
      *
      * @param msgSrc 发送方实例标识
@@ -113,6 +144,7 @@ public class CacheSyncMessage implements Serializable {
         return this;
     }
 
+    /** 返回改写trace前缀后的MDC副本（不修改原map）。 */
     public Map<String, String> getMdcContextMap() {
         if (mdcContextMap == null || mdcContextMap.isEmpty()) {
             return mdcContextMap;
@@ -131,10 +163,12 @@ public class CacheSyncMessage implements Serializable {
         return result;
     }
 
+    /** 给traceId加cache_msg前缀，区分消息处理产生的日志。 */
     private String buildNewTraceId(String trace_id) {
         return CacheConsts.PREFIX_CACHE_MSG + CacheConsts.SPLIT_SINGLE + trace_id;
     }
 
+    /** 调试用：打印消息关键字段。 */
     @Override
     public String toString() {
         return getClass().getSimpleName() +

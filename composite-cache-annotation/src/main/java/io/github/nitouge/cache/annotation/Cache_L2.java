@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
  * <ul>
  *   <li>分布式 - 支持多实例共享缓存</li>
  *   <li>持久化 - 数据存储在Redis，重启不丢失</li>
- *   <li>数据类型 - String（已实现、推荐）/Hash（规划中，暂回退 String）</li>
+ *   <li>数据类型 - String（已实现）/Hash（规划中，暂回退 String）</li>
  *   <li>容量大 - 不受本地内存限制</li>
  *   <li>策略可配 - 方法级别控制回源策略</li>
  * </ul>
@@ -67,14 +67,14 @@ public @interface Cache_L2 {
      *
      * <p>支持的数据类型：
      * <ul>
-     *   <li>{@link CacheDataTypeEnum#DATA_TYPE_STRING} - String类型（默认、已实现、推荐）</li>
-     *   <li>{@link CacheDataTypeEnum#DATA_TYPE_HASH} - Hash类型（规划中，暂未实现，配置后回退 String）</li>
+     *   <li>{@link CacheDataTypeEnum#DATA_TYPE_STRING} - String类型（默认、已实现）</li>
+     *   <li>{@link CacheDataTypeEnum#DATA_TYPE_HASH} - Hash类型（规划中，暂未实现，配置后回退String）</li>
      * </ul>
      *
-     * <p>选择建议：
+     * <p>类型说明：
      * <ul>
-     *   <li>String - 适用于"key→对象 + 每项独立过期"的通用缓存（最常用、推荐）</li>
-     *   <li>Hash - 适用于一组小字段、统一过期、量可控且非热点的场景（待实现）</li>
+     *   <li>String - 每个key独立存储、独立过期，适合"key→对象"的通用缓存</li>
+     *   <li>Hash - 同一key下聚合多个字段、整体过期（待实现）</li>
      * </ul>
      *
      * @return 数据类型，默认String
@@ -92,21 +92,13 @@ public @interface Cache_L2 {
      *   <li>-1 - 永不过期（所有策略都支持）</li>
      * </ul>
      *
-     * <p>建议值：
-     * <ul>
-     *   <li>短期数据 - 300-3600秒（5分钟-1小时）</li>
-     *   <li>中期数据 - 3600-86400秒（1小时-1天）</li>
-     *   <li>长期数据 - 86400-604800秒（1天-7天）</li>
-     *   <li>永久数据 - -1（永不过期，需谨慎使用）</li>
-     * </ul>
-     *
      * <p>注意：
      * <ul>
-     *   <li>L2的TTL应该大于L1的TTL，保证L1过期后可以从L2回填</li>
+     *   <li>L2的TTL应不小于L1的TTL，保证L1过期后可以从L2回填</li>
      *   <li>使用-1时，需要通过@CacheEvict或其他方式主动清理过期数据</li>
      * </ul>
      *
-     * @return 有效时间，默认300秒（5分钟）
+     * @return 有效时间，默认300秒
      */
     long TTL() default 300L;
 
@@ -133,13 +125,6 @@ public @interface Cache_L2 {
      *   <li>{@link RedisLoadStrategyEnum#LOGICAL_EXPIRE} - 逻辑过期，永不阻塞，适合热点数据</li>
      * </ul>
      *
-     * <p>使用场景：
-     * <ul>
-     *   <li>热点数据 - 使用LOGICAL_EXPIRE，保证高并发下的可用性</li>
-     *   <li>普通数据 - 使用LOCK，避免缓存击穿，节省资源</li>
-     *   <li>临时数据 - 使用NONE，允许短暂击穿，提高性能</li>
-     * </ul>
-     *
      * <p>优先级：注解显式指定 > CacheName配置 > 全局配置
      *
      * @return 回源策略，默认AUTO（使用配置文件）
@@ -159,11 +144,8 @@ public @interface Cache_L2 {
      *   <li>>= 1 - 物理TTL = 逻辑TTL × 该倍数，作为兜底保护</li>
      * </ul>
      *
-     * <p>使用场景：
-     * <ul>
-     *   <li>核心热点数据 - 设置为0，完全依赖逻辑过期和异步刷新</li>
-     *   <li>普通热点数据 - 设置为2-5，提供兜底保护，防止异步刷新失败导致脏数据永久存在</li>
-     * </ul>
+     * <p>取舍：0 完全依赖逻辑过期与异步刷新；>=1 用物理TTL兜底，
+     * 降低异步刷新连续失败时数据长期不更新的风险（物理TTL越长，兜底越弱）。
      *
      * @return 物理TTL倍数，默认-1（使用全局配置）
      */
