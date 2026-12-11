@@ -4,7 +4,6 @@ import io.github.nitouge.cache.core.api.Cache;
 import io.github.nitouge.cache.core.api.CacheManager;
 import io.github.nitouge.cache.core.api.L2Cache;
 import io.github.nitouge.cache.core.config.CacheConfig;
-import io.github.nitouge.cache.core.consts.enums.RedisLoadStrategyEnum;
 import io.github.nitouge.cache.core.impl.CompositeCache;
 import io.github.nitouge.cache.core.impl.level2.RedissonRBucketCache;
 import io.github.nitouge.cache.core.wrapper.LogicalExpireWrapper;
@@ -183,22 +182,22 @@ public class CacheDebugController {
                 if (l2 instanceof RedissonRBucketCache) {
                     RedissonRBucketCache redisCache = (RedissonRBucketCache) l2;
 
-                    // 使用反射获取配置（因为字段是private）
+                    // 真实生效的策略/倍数走只读出口（此前靠反射读 private 字段）
+                    result.put("loadStrategy", redisCache.getLoadStrategy().name());
+                    result.put("logicalExpirePhysicalTtlFactor",
+                            redisCache.getLogicalExpirePhysicalTtlFactor());
+
+                    // 其余 redis 级参数仍需读配置，使用反射
                     try {
                         Field redisConfigField = RedissonRBucketCache.class.getDeclaredField("redisConfig");
                         redisConfigField.setAccessible(true);
                         CacheConfig.RedisConfig redisConfig = (CacheConfig.RedisConfig) redisConfigField.get(redisCache);
 
-                        result.put("loadStrategy", redisConfig.getEffectiveLoadStrategy().name());
                         result.put("degradeEnabled", redisConfig.isDegradeEnabled());
                         result.put("usePrefix", redisConfig.isUsePrefix());
-                        result.put("logicalExpirePhysicalTtlFactor", redisConfig.getLogicalExpirePhysicalTtlFactor());
                         result.put("ttlJitterRatio", redisConfig.getTtlJitterRatio());
-
-                        Field loadStrategyField = RedissonRBucketCache.class.getDeclaredField("loadStrategy");
-                        loadStrategyField.setAccessible(true);
-                        RedisLoadStrategyEnum loadStrategy = (RedisLoadStrategyEnum) loadStrategyField.get(redisCache);
-                        result.put("actualLoadStrategy", loadStrategy.name());
+                        // 配置侧的派生值 vs 实例实际生效值：两者不一致通常意味着该 cacheName 由另一个方法先创建
+                        result.put("configuredLoadStrategy", redisConfig.getEffectiveLoadStrategy().name());
 
                     } catch (Exception e) {
                         result.put("configError", "Cannot access config: " + e.getMessage());

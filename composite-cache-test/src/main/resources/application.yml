@@ -24,7 +24,7 @@ spring:
       test-on-borrow: false
       test-on-return: false
 
-  # Redis配置：框架实际使用Redisson（RedissonConfig 从spring.redis.* 读取host/port/password/database），
+  # Redis配置：框架实际使用Redisson（RedissonConfig 从spring.redis.*读取host/port/password/database），
   # 不再声明未使用的lettuce连接池，避免"哪套配置生效"的误解
   redis:
     host: ${REDIS_HOST:localhost}

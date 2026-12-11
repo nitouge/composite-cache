@@ -45,9 +45,11 @@ public class CacheDeleteCompensation implements AutoCloseable {
     /**
      * 缓存管理器（用于补偿重试时执行真正的evict）。
      * <p>采用setter注入以打破与CacheManager之间的循环依赖。
+     * <p>volatile：补偿调度线程在构造时即启动，setter在之后由容器注入，需要保证可见性
+     * （否则补偿任务可能永久读到null，整轮补偿静默空转）。
      */
     @Setter
-    private CacheManager cacheManager;
+    private volatile CacheManager cacheManager;
 
     /**
      * 失败记录队列Key（底层为Redis List，使用 {@link RQueue} 的原子poll/add消费，支持多实例安全补偿）

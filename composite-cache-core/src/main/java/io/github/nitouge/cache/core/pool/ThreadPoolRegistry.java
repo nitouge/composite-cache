@@ -134,12 +134,16 @@ public final class ThreadPoolRegistry {
     /**
      * 优雅关闭所有已注册的线程池。
      * <p>建议在应用ShutdownHook或Spring {@code @PreDestroy} 中调用。</p>
+     * <p>关闭后<b>清空注册表</b>：否则后续 {@link #getPool(String)} 仍会返回已关闭的池实例，
+     * 其对 {@code execute} 的调用会永久抛 {@link RejectedExecutionException}
+     * （例如上下文refresh后新建缓存取到旧池）。清空后同名池会被重新创建。
      */
     public static void shutdownAll() {
         POOL_MAP.forEach((name, pool) -> {
             log.info("Shutting down thread pool: {}", name);
             pool.shutdown();
         });
+        POOL_MAP.clear();
     }
 
     // ==================== 内部MDC代理Executor ====================

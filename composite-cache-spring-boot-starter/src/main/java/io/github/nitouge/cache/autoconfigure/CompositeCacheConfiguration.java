@@ -60,7 +60,13 @@ import java.util.concurrent.ScheduledExecutorService;
 @EnableAspectJAutoProxy
 @AutoConfigureAfter({
         RedissonAutoConfiguration.class,
+        // MetricsAutoConfiguration本身并不创建MeterRegistry（它只注册Clock/Filter等），
+        // 默认的MeterRegistry来自SimpleMetricsExportAutoConfiguration。只after前者会导致
+        // @ConditionalOnBean(MeterRegistry) 在"没引入Prometheus"的默认工程里恒不成立，
+        // 指标记录器静默退化为NoOp（composite-cache.metrics.enabled=true 也不生效）。
         org.springframework.boot.actuate.autoconfigure.metrics.MetricsAutoConfiguration.class,
+        org.springframework.boot.actuate.autoconfigure.metrics.export.simple.SimpleMetricsExportAutoConfiguration.class,
+        org.springframework.boot.actuate.autoconfigure.metrics.CompositeMeterRegistryAutoConfiguration.class,
         org.springframework.boot.actuate.autoconfigure.metrics.export.prometheus.PrometheusMetricsExportAutoConfiguration.class
 })
 @EnableConfigurationProperties(CompositeCacheProperties.class)
@@ -92,30 +98,43 @@ public class CompositeCacheConfiguration {
         }
 
         // 设置实例ID（= msgSrc，用于过滤本实例自身广播的缓存同步消息，必须全局唯一）
-        try {
-            String ip = InetAddress.getLocalHost().getHostAddress();
-            String port = environment.getProperty("server.port");
-            String instanceId;
-            if (port != null && !port.isEmpty()) {
-                instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + ip + ":" + port;
-            } else {
-                // 非Web / 未配置server.port时port为null，若拼成"ip:null"则同主机多实例会得到相同instanceId，
-                // 导致彼此把对方广播的L1失效消息误判为"自己发的"而跳过（CacheMessageListener 按msgSrc自过滤）
-                // → 跨节点L1失效不生效、读到陈旧值。故追加随机后缀保证唯一（仍保留ip便于诊断）。
-                instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + ip + ":" + RandomUtil.getUUID();
+        // 用户显式配置composite-cache.config.instance-id时不覆写（保持可复现/可诊断的实例标识）
+        if (environment.containsProperty("composite-cache.config.instance-id")) {
+            log.info("Using user-configured instanceId={}", config.getInstanceId());
+        } else {
+            try {
+                String ip = InetAddress.getLocalHost().getHostAddress();
+                String port = environment.getProperty("server.port");
+                String instanceId;
+                if (port != null && !port.isEmpty()) {
+                    instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + ip + ":" + port;
+                } else {
+                    // 非Web / 未配置server.port时port为null，若拼成"ip:null"则同主机多实例会得到相同instanceId，
+                    // 导致彼此把对方广播的L1失效消息误判为"自己发的"而跳过（CacheMessageListener 按msgSrc自过滤）
+                    // → 跨节点L1失效不生效、读到陈旧值。故追加随机后缀保证唯一（仍保留ip便于诊断）。
+                    instanceId = CacheConsts.CACHE_INSTANCE_PREFIX + ip + ":" + RandomUtil.getUUID();
+                }
+                config.setInstanceId(instanceId);
+            } catch (Exception e) {
+                // 解析本机IP失败时，保留CacheConfig构造期生成的唯一默认instanceId（prefix + UUID），不覆写
+                log.warn("Failed to resolve instanceId from host/port, keep default unique instanceId", e);
             }
-            config.setInstanceId(instanceId);
-        } catch (Exception e) {
-            // 解析本机IP失败时，保留CacheConfig构造期生成的唯一默认instanceId（prefix + UUID），不覆写
-            log.warn("Failed to resolve instanceId from host/port, keep default unique instanceId", e);
         }
 
         // 没有RedissonClient则自动降级为L1：L2由Redisson实现，必须存在RedissonClient
         if (redissonClient == null) {
             CacheModeEnum originalMode = config.getCacheMode();
             if (CacheModeEnum.L2 == originalMode || CacheModeEnum.L1_L2 == originalMode) {
-                log.warn("No RedissonClient found, switching cache mode from {} to L1 (L2 requires Redisson)", originalMode);
+                log.warn("No RedissonClient found, switching cache mode from {} to L1 (L2 requires Redisson)",
+                        originalMode);
                 config.setCacheMode(CacheModeEnum.L1);
+            }
+            // 同步策略同样依赖Redis（REDIS/KAFKA中的REDIS实现），保留会让L1-only部署在启动阶段就失败。
+            // 这里统一关掉，避免"没有RedissonClient→自动降级L1"的承诺在带msg-type的配置下失效。
+            if (config.getCacheSyncPolicy() != null && config.getCacheSyncPolicy().getMsgType() != null) {
+                log.warn("No RedissonClient found, disabling cache sync policy (msgType={})" +
+                                "to keep L1-only mode working", config.getCacheSyncPolicy().getMsgType());
+                config.getCacheSyncPolicy().setMsgType(null);
             }
         }
 
@@ -320,18 +339,17 @@ public class CompositeCacheConfiguration {
     }
 
     /**
-     * 缓存管理端点（Actuator，id=composite-cache）。
+     * 缓存管理端点（Actuator，id=compositecache）。
      *
-     * <p>opt-in：需引入actuator且<b>显式暴露</b>，例如 {@code management.endpoints.web.exposure.include=composite-cache}。
+     * <p>opt-in：需引入actuator且<b>显式暴露</b>，例如 {@code management.endpoints.web.exposure.include=compositecache}。
      * 提供缓存清单/命中率查看与清空、逐出key等运维操作。统计依赖可选的 {@link CacheStatisticsAggregator}。
      */
     @Bean
     @ConditionalOnClass(Endpoint.class)
     @ConditionalOnAvailableEndpoint(endpoint = CompositeCacheEndpoint.class)
     @ConditionalOnMissingBean
-    public CompositeCacheEndpoint compositeCacheEndpoint(
-            CacheManager cacheManager,
-            ObjectProvider<CacheStatisticsAggregator> aggregatorProvider) {
+    public CompositeCacheEndpoint compositeCacheEndpoint(CacheManager cacheManager,
+                                                         ObjectProvider<CacheStatisticsAggregator> aggregatorProvider) {
         log.info("Enabling composite cache actuator endpoint (id=compositecache)");
         return new CompositeCacheEndpoint(cacheManager, aggregatorProvider.getIfAvailable());
     }

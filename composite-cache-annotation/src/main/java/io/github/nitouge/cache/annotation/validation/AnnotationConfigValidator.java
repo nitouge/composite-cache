@@ -19,18 +19,18 @@ public class AnnotationConfigValidator {
     
     /**
      * 验证@CacheAble注解
+     *
+     * <p>{@code keyExpr} 是<b>可选</b>的：留空时由 {@code AbstractCacheAspect#resolveKey} 回退到
+     * {@code CacheKeyGenerator}（{@code 类名:方法名:参数}）。历史实现把它当必填并抛异常，
+     * 而校验发生在切面的try块之外，导致 {@code @CacheAble(cacheName="x")} 这种合法写法
+     * 每次调用都抛异常、业务方法根本不执行。
      */
     public static void validate(CacheAble annotation, String methodSignature) {
         // 验证缓存名称
         if (!StringUtils.hasText(annotation.cacheName())) {
             throw AnnotationExceptionFactory.cacheNameEmpty("@CacheAble", methodSignature);
         }
-        
-        // 验证Key表达式
-        if (!StringUtils.hasText(annotation.keyExpr())) {
-            throw AnnotationExceptionFactory.keyExprEmpty("@CacheAble", methodSignature);
-        }
-        
+
         // 验证L1配置
         Cache_L1 l1Config = annotation.cacheL1();
         if (l1Config != null) {
@@ -46,32 +46,24 @@ public class AnnotationConfigValidator {
     
     /**
      * 验证@CachePut注解
+     *
+     * <p>{@code keyExpr} 可选（留空回退到 {@code CacheKeyGenerator}），见 {@link #validate(CacheAble, String)}。
      */
     public static void validate(CachePut annotation, String methodSignature) {
         if (!StringUtils.hasText(annotation.cacheName())) {
             throw AnnotationExceptionFactory.cacheNameEmpty("@CachePut", methodSignature);
         }
-        
-        if (!StringUtils.hasText(annotation.keyExpr())) {
-            throw AnnotationExceptionFactory.keyExprEmpty("@CachePut", methodSignature);
-        }
     }
     
     /**
      * 验证@CacheEvict注解
+     *
+     * <p>{@code keyExpr} 可选（留空回退到 {@code CacheKeyGenerator}），见 {@link #validate(CacheAble, String)}；
+     * {@code removeAll=true} 时忽略key。
      */
     public static void validate(CacheEvict annotation, String methodSignature) {
         if (!StringUtils.hasText(annotation.cacheName())) {
             throw AnnotationExceptionFactory.cacheNameEmpty("@CacheEvict", methodSignature);
-        }
-        
-        // 如果不是removeAll，则必须有keyExpr
-        if (!annotation.removeAll() && !StringUtils.hasText(annotation.keyExpr())) {
-            throw new CacheAnnotationException(
-                "@CacheEvict", 
-                methodSignature, 
-                "keyExpr cannot be empty when removeAll=false"
-            );
         }
     }
     

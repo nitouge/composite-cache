@@ -61,9 +61,10 @@ public class CompositeCacheProperties {
     public static class Metrics {
 
         /**
-         * 是否启用
+         * 是否启用（默认true，与 {@code @ConditionalOnProperty(matchIfMissing = true)} 及
+         * {@code additional-spring-configuration-metadata.json} 声明的默认值保持一致）
          */
-        private Boolean enabled = false;
+        private Boolean enabled = true;
 
         /**
          * 上报间隙，默认15s

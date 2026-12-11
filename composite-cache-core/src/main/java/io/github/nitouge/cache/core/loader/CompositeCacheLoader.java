@@ -95,7 +95,7 @@ public class CompositeCacheLoader implements CacheLoader<Object, Object> {
     }
 
     /**
-     * create CacheLoader instance
+     * 创建CacheLoader实例
      */
     public static CompositeCacheLoader newInstance(String instanceId, String cacheType, String cacheName, Long maxSize) {
         return new CompositeCacheLoader(instanceId, cacheType, cacheName, maxSize);

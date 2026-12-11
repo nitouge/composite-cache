@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 public class CaffeineCache extends AbstractL1Cache {
 
     /**
-     * L1 Caffeine Cache
+     * L1底层的Caffeine缓存实例
      */
     private final Cache<Object, Object> caffeineCache;
 

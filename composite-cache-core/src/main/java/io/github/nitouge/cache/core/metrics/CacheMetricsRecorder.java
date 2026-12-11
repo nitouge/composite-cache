@@ -82,13 +82,13 @@ public interface CacheMetricsRecorder {
      * 记录一次回源加载（L2未命中回源DB）的耗时与成败。默认空实现。
      */
     default void recordLoad(String cacheName, long duration, TimeUnit unit, boolean success) {
-        // optional
+        // 可选实现：默认不记录
     }
 
     /**
      * 记录一次操作异常。默认空实现。
      */
     default void recordException(String cacheName, String operation) {
-        // optional
+        // 可选实现：默认不记录
     }
 }

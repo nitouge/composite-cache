@@ -52,7 +52,7 @@ public class CaffeineCacheProvider extends AbstractCacheProvider<L1Cache, Void> 
      * 构建手动缓存（Manual Cache）
      */
     private L1Cache buildManualCache(String cacheName, CacheSetting cacheSetting) {
-        CacheExpiredListener listener = new DefaultCacheExpiredListener();
+        CacheExpiredListener<Object, Object> listener = new DefaultCacheExpiredListener();
         com.github.benmanes.caffeine.cache.Cache<Object, Object> cache = 
                 buildCaffeineCache(cacheName, cacheSetting.getL1CacheSetting(), null, listener);
         
@@ -65,7 +65,7 @@ public class CaffeineCacheProvider extends AbstractCacheProvider<L1Cache, Void> 
      */
     private L1Cache buildLoadingCache(String cacheName, CacheSetting cacheSetting) {
         CompositeCacheLoader cacheLoader = createCacheLoader(cacheName, cacheSetting);
-        CacheExpiredListener listener = new DefaultCacheExpiredListener();
+        CacheExpiredListener<Object, Object> listener = new DefaultCacheExpiredListener();
         com.github.benmanes.caffeine.cache.Cache<Object, Object> cache = 
                 buildCaffeineCache(cacheName, cacheSetting.getL1CacheSetting(), cacheLoader, listener);
         

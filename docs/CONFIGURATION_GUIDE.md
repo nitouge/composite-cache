@@ -698,6 +698,7 @@ public class CustomCacheConfiguration {
 - [README](../README.md) — 项目总览与接入
 - [QUICK_START](../QUICK_START.md) — 快速开始与 Starter 指南（5 分钟上手）
 - [缓存设计参考](design/缓存设计参考.md) — Key 生成器、L2 数据结构与后续优化
+- [回源策略分层决策记录](design/回源策略分层决策记录.md) — 策略粒度、切换与迁移的取舍
 
 ---
 

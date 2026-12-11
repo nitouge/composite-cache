@@ -1,5 +1,6 @@
 package io.github.nitouge.cache.core.metrics;
 
+import io.github.nitouge.cache.core.pool.DaemonThreadFactory;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
@@ -14,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * 缓存统计聚合器
  *
  * <p>聚合所有缓存的统计信息，提供全局视图和定时上报功能。只做内存聚合，
- * <b>不依赖 Micrometer</b>；是否启用由 {@code composite-cache.metrics.enabled} 控制。
+ * <b>不依赖Micrometer</b>；是否启用由 {@code composite-cache.metrics.enabled} 控制。
  *
  * <h3>核心功能</h3>
  * <ul>
@@ -44,8 +45,12 @@ public class CacheStatisticsAggregator implements CacheMetricsRecorder {
     /**
      * 定时上报调度器。
      * <p>单线程即可：上报是低频操作，且避免多个线程重复输出同一份统计。
+     * <p>使用<b>守护线程</b>（与库内其它线程池一致）：未调用 {@link #shutdown()}（例如非Spring宿主、
+     * 单测、用户自建Bean忘记destroyMethod）时也不会阻止JVM退出。
      */
-    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(1);
+    private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(
+            1,
+            new DaemonThreadFactory("cache-stats-report-"));
 
     /**
      * 上报间隔（秒，必须大于 0）。
@@ -440,11 +445,13 @@ public class CacheStatisticsAggregator implements CacheMetricsRecorder {
         /**
          * 计算命中率。
          *
-         * @return 命中 /（命中 + 未命中）；无请求时返回 0
+         * @return 命中 /（命中 + 未命中）；无请求时返回0
          */
         public double getHitRate() {
-            long total = hitCount.get() + missCount.get();
-            return total > 0 ? (double) hitCount.get() / total : 0.0;
+            // 两个原子量只读一次：分别读两次会在并发累加时算出>100%的命中率
+            long hits = hitCount.get();
+            long total = hits + missCount.get();
+            return total > 0 ? (double) hits / total : 0.0;
         }
 
         /**

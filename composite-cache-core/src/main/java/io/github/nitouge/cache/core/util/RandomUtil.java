@@ -40,6 +40,15 @@ public final class RandomUtil {
         if (delta <= 0) {
             return base;
         }
+        // 防溢出：nextLong(bound) 的bound必须 > 0，且base+delta不能越过Long.MAX_VALUE。
+        // 极端配置（ratio很大乘上大base）会让base*ratio溢出/超出可加范围，收敛到"可安全上浮的上限"。
+        long maxDelta = Long.MAX_VALUE - base;
+        if (delta > maxDelta) {
+            delta = maxDelta;
+        }
+        if (delta <= 0) {
+            return base;
+        }
         return base + ThreadLocalRandom.current().nextLong(delta + 1);
     }
 }

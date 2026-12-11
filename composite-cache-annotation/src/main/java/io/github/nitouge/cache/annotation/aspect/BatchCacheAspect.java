@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
 
 /**
  * 重构后的批量缓存切面处理器
- * 
+ *
  * <p>拦截@BatchCacheAble注解，实现批量缓存查询和回填。
  *
  * <h3>核心功能</h3>
@@ -70,12 +70,12 @@ public class BatchCacheAspect extends AbstractCacheAspect {
 
     /** 参数名发现器：用于 {@code inputParam} 按参数名取值（SpEL由父类 {@code spelParser} 处理）。 */
     private static final ParameterNameDiscoverer PARAMETER_NAME_DISCOVERER = new DefaultParameterNameDiscoverer();
-    
+
     /** 切入点：拦截标注 {@code @BatchCacheAble} 的方法。 */
     @Pointcut("@annotation(io.github.nitouge.cache.annotation.BatchCacheAble)")
     public void batchCacheAblePointcut() {
     }
-    
+
     /**
      * 处理@BatchCacheAble注解
      */
@@ -85,14 +85,19 @@ public class BatchCacheAspect extends AbstractCacheAspect {
         Method method = getMethod(joinPoint);
         String methodSignature = getShortMethodSignature(joinPoint);
         BatchCacheAble annotation = method.getAnnotation(BatchCacheAble.class);
-        
+
         if (annotation == null) {
             return joinPoint.proceed();
         }
-        
+
         // 验证注解配置
         AnnotationConfigValidator.validate(annotation, methodSignature);
-        
+
+        // 记录"业务方法是否在回源回调里自己抛了异常"，用于区分两类失败：
+        //  - 业务方法自身抛错 → 原样抛出，不重试、不当作缓存故障（否则ignoreException兜底会再执行一次方法，
+        //    写出类方法会重复落库/重复发消息）；
+        //  - 缓存基础设施失败（key解析 / L1/L2访问等）→ 才走ignoreException降级到直接执行方法。
+        final Throwable[] methodError = new Throwable[1];
         try {
             // 1.获取输入的ID列表（支持inputParam指定SpEL表达式或参数名，缺省取第一个参数）
             List<?> inputIds = extractInputIds(joinPoint.getArgs(), annotation.inputParam(),
@@ -102,7 +107,7 @@ public class BatchCacheAspect extends AbstractCacheAspect {
                 // 按方法声明的返回类型返回空结果（List/Set/数组），避免固定返回emptyList与签名不符
                 return adaptReturnType(Collections.emptyList(), method.getReturnType());
             }
-            
+
             log.debug("[@BatchCacheAble] Start batch cache: method={}, inputSize={}",
                     methodSignature, inputIds.size()
             );
@@ -115,7 +120,8 @@ public class BatchCacheAspect extends AbstractCacheAspect {
             Map<Object, Object> keyMap = buildKeyMap(inputIds);
             Map<Object, Object> resultMap = cache.batchGetOrLoad(
                     keyMap,
-                    missedKeys -> loadFromMethod(joinPoint, missedKeys, annotation.keyExtractor(), method),
+                    missedKeys -> loadTracked(joinPoint, missedKeys,
+                            annotation.keyExtractor(), method, methodError),
                     annotation.returnNullValueKey());
 
             // 4.按原始顺序返回结果（过滤掉NullValue对应的null），并适配方法声明的返回类型
@@ -125,6 +131,18 @@ public class BatchCacheAspect extends AbstractCacheAspect {
             return adaptReturnType(finalResults, method.getReturnType());
 
         } catch (Exception e) {
+            // 业务方法自身抛错：原样抛出（不重试、不计为缓存异常、不重复执行方法）
+            if (methodError[0] != null) {
+                if (methodError[0] instanceof RuntimeException) {
+                    throw methodError[0];
+                }
+                if (methodError[0] instanceof Error) {
+                    throw methodError[0];
+                }
+                throw new RuntimeException(methodError[0]);
+            }
+
+            // 仅缓存基础设施异常才降级
             recordException(annotation.cacheName());
 
             if (annotation.ignoreException()) {
@@ -139,7 +157,7 @@ public class BatchCacheAspect extends AbstractCacheAspect {
             recordLatency(annotation.cacheName(), System.nanoTime() - startTime);
         }
     }
-    
+
     /**
      * 提取输入的ID列表。
      *
@@ -165,7 +183,7 @@ public class BatchCacheAspect extends AbstractCacheAspect {
                 selected = resolveByParameterName(inputParam, method, args);
                 if (selected == null) {
                     log.warn("[@BatchCacheAble] inputParam '{}' not found in method parameters, " +
-                                    "fallback to first parameter", inputParam);
+                            "fallback to first parameter", inputParam);
                 }
             }
         }
@@ -211,18 +229,36 @@ public class BatchCacheAspect extends AbstractCacheAspect {
                         value == null ? "null" : value.getClass().getName())
         );
     }
-    
+
     /**
      * 构建Key映射（ID -> ID）
      */
     private Map<Object, Object> buildKeyMap(List<?> inputIds) {
         return inputIds.stream()
-            .collect(Collectors.toMap(
-                id -> id,
-                id -> id,
-                (v1, v2) -> v1,
-                LinkedHashMap::new
-            ));
+                .collect(Collectors.toMap(
+                        id -> id,
+                        id -> id,
+                        (v1, v2) -> v1,
+                        LinkedHashMap::new
+                ));
+    }
+
+    /**
+     * 作为核心batchGetOrLoad的值加载器：对未命中的key调用原方法回源，并按keyExtractor组装为Map。
+     * <p>原方法声明的受检异常在此转为运行时异常，交由核心层与外层统一处理。
+     *
+     * <p>同时把"业务方法自己抛的异常"记录到 {@code methodError}：核心层的 {@code loadAndPut}
+     * 会用 {@code CacheException} 包一层，若不在此留痕，外层无法区分"业务方法失败"与"缓存基础设施失败"，
+     * 从而把业务异常误判为缓存故障、再执行一次方法。
+     */
+    private Map<Object, Object> loadTracked(ProceedingJoinPoint joinPoint, List<Object> missedKeys,
+                                            String keyExtractor, Method method, Throwable[] methodError) {
+        try {
+            return loadFromMethod(joinPoint, missedKeys, keyExtractor, method);
+        } catch (RuntimeException e) {
+            methodError[0] = e;
+            throw e;
+        }
     }
 
     /**
@@ -256,10 +292,10 @@ public class BatchCacheAspect extends AbstractCacheAspect {
         // 修改参数为未命中的ID列表
         Object[] newArgs = joinPoint.getArgs().clone();
         newArgs[0] = missedIds;
-        
+
         // 执行原方法
         Object result = joinPoint.proceed(newArgs);
-        
+
         if (result instanceof List) {
             return (List<?>) result;
         } else if (result instanceof Collection) {
@@ -268,13 +304,13 @@ public class BatchCacheAspect extends AbstractCacheAspect {
             return Collections.emptyList();
         } else {
             throw new CacheAnnotationException(
-                "@BatchCacheAble",
-                "unknown",
-                String.format("Method return type must be List/Collection, but got: %s", result.getClass().getName())
+                    "@BatchCacheAble",
+                    "unknown",
+                    String.format("Method return type must be List/Collection, but got: %s", result.getClass().getName())
             );
         }
     }
-    
+
     /**
      * 从结果列表中提取Key-Value映射
      */
@@ -289,36 +325,36 @@ public class BatchCacheAspect extends AbstractCacheAspect {
             try {
                 // 使用SpEL表达式提取Key
                 Object key = parseSpEL(
-                    keyExtractor,
-                    method,
-                    args,
-                    result,  // 使用result作为target
-                    result,  // 使用result作为result
-                    "@BatchCacheAble"
+                        keyExtractor,
+                        method,
+                        args,
+                        result,  // 使用result作为target
+                        result,  // 使用result作为result
+                        "@BatchCacheAble"
                 );
-                
+
                 if (key != null) {
                     resultMap.put(key, result);
                 } else {
                     log.warn("[@BatchCacheAble] Extracted key is null, skip: result={}", result);
                 }
-                
+
             } catch (Exception e) {
                 log.error("[@BatchCacheAble] Failed to extract key: result={}, keyExtractor={}", result, keyExtractor, e);
             }
         }
-        
+
         return resultMap;
     }
-    
+
     /**
      * 转换为List（按原始顺序）
      */
     private List<Object> convertToList(Map<Object, Object> resultMap, List<?> originalIds) {
         return originalIds.stream()
-            .map(resultMap::get)
-            .filter(Objects::nonNull)
-            .collect(Collectors.toList());
+                .map(resultMap::get)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
     }
 
     /**
@@ -342,30 +378,38 @@ public class BatchCacheAspect extends AbstractCacheAspect {
         }
         return results;
     }
-    
+
     /**
      * 获取或创建缓存
+     *
+     * <p>命中既有实例时顺带做"声明冲突检查"（见 {@link #warnOnL2DeclarationConflict}）。
      */
     private Cache getOrCreateCache(String cacheName, BatchCacheAble annotation) {
         Cache cache = getCache(cacheName);
-        
+
         // 如果缓存不存在，动态创建
         if (cache == null) {
             CacheSetting setting = buildCacheSetting(annotation);
             cache = cacheManager.getMissingCache(cacheName, setting);
             log.info("[@BatchCacheAble] Cache created dynamically: cacheName={}", cacheName);
+        } else {
+            Cache_L2 l2 = annotation.cacheL2();
+            if (l2 != null) {
+                warnOnL2DeclarationConflict("@BatchCacheAble", cacheName, l2.loadStrategy(),
+                        l2.logicalExpirePhysicalTtlFactor(), cache);
+            }
         }
-        
+
         return cache;
     }
-    
+
     /**
      * 构建缓存设置
      */
     private CacheSetting buildCacheSetting(BatchCacheAble annotation) {
         CacheSetting setting = new CacheSetting();
         setting.setCacheModeEnum(annotation.cacheMode());
-        
+
         // L1配置
         Cache_L1 l1 = annotation.cacheL1();
         if (l1 != null) {
@@ -397,7 +441,7 @@ public class BatchCacheAspect extends AbstractCacheAspect {
 
             setting.setL2CacheSetting(l2Setting);
         }
-        
+
         return setting;
     }
 }

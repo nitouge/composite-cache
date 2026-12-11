@@ -2,7 +2,6 @@ package io.github.nitouge.cache.core.sync;
 
 import io.github.nitouge.cache.core.consts.CacheConsts;
 import io.github.nitouge.cache.core.sync.listener.CacheSyncMessage;
-import io.github.nitouge.cache.core.support.mdc.RunnableMdcWrapper;
 import io.github.nitouge.cache.core.pool.ThreadPoolRegistry;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
@@ -68,6 +67,12 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
 
         try {
             RedissonClient redissonClient = this.getActualClient();
+            if (redissonClient == null) {
+                // L1-only部署（无RedissonClient）：不注册监听，避免启动期NPE
+                log.warn("No RedissonClient available, cache sync policy disabled (L1-only deployment)");
+                started.set(false);
+                return;
+            }
             String topicName = this.getCacheConfig().getCacheSyncPolicy().getTopic();
 
             rTopic = redissonClient.getTopic(topicName);
@@ -98,7 +103,8 @@ public class RedisCacheSyncPolicy extends AbstractCacheSyncPolicy<RedissonClient
         boolean async = this.getCacheConfig().getCacheSyncPolicy().isAsync();
 
         if (async) {
-            PUBLISH_EXECUTOR.execute(new RunnableMdcWrapper(() -> doPublish(message), message));
+            // 线程池满/已关闭时只告警：同步广播是旁路能力，不能把业务写路径带崩
+            submitPublish(PUBLISH_EXECUTOR, "redis-msg-publish", () -> doPublish(message), message);
         } else {
             doPublish(message);
         }

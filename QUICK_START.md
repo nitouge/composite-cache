@@ -516,6 +516,7 @@ String（Redisson `RBucket`）：每 Key 独立 TTL、无热点、均匀分片�
 - [docs/CONFIGURATION_GUIDE.md](docs/CONFIGURATION_GUIDE.md) — 完整配置项说明
 - [docs/application-example.yml](docs/application-example.yml) — 全注释配置示例（含默认值）
 - [docs/design/缓存设计参考.md](docs/design/缓存设计参考.md) — Key 生成、L2 数据结构与后续优化
+- [docs/design/回源策略分层决策记录.md](docs/design/回源策略分层决策记录.md) — 策略粒度、切换与迁移的取舍
 - [docs/architecture/01-架构总览.md](docs/architecture/01-架构总览.md) — 分层结构、三种缓存模式
 - [docs/consistency/01-延迟双删.md](docs/consistency/01-延迟双删.md) — 一致性方案
 - [docs/performance/03-端到端压测.md](docs/performance/03-端到端压测.md) — 实测性能数据

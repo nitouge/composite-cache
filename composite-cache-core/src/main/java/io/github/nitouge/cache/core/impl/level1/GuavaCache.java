@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit;
 public class GuavaCache extends AbstractL1Cache {
 
     /**
-     * L1 Guava Cache
+     * L1 底层的Guava缓存实例
      */
     private final com.google.common.cache.Cache<Object, Object> guavaCache;
 

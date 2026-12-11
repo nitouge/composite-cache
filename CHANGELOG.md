@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Spring Boot 自动配置**：引入依赖即用，无需 @Enable 注解，YAML / Properties 配置
 - **Actuator 集成**：/actuator/compositecache 端点，支持全局统计和单个缓存详情查询
 
+#### 可观测性（回源策略分层决策记录 3.4）
+- **创建期声明冲突告警**：同一个 `cacheName` 的 L2 策略 / 物理 TTL 倍数由首次创建它的方法决定，之后其它方法的声明会被静默忽略；现改为命中既有实例时比对并 warn（同一 `cacheName` 同一冲突只告警一次，注解未声明时不误报）
+- **L2 只读出口**：`RedissonRBucketCache#getLoadStrategy()` / `#getLogicalExpirePhysicalTtlFactor()`，调用方与运维端点无需再反射读私有字段
+- **初始化日志补全**：输出策略来源（注解设置 / 全局配置 / 旧 `lock` 字段）、生效的物理 TTL 倍数与 L2 过期时间
+- **逻辑过期异步刷新可计数**：跳过记 `cache.latency{operation=l2-refresh-skip}`、失败记 `cache.exception{operation=l2-refresh-fail}`（成功由既有 `cache.load` 覆盖，避免重复计数）
+
 ### Fixed
 
 - 修复注解参数映射问题

@@ -2,7 +2,6 @@ package io.github.nitouge.cache.core.sync;
 
 import io.github.nitouge.cache.core.consts.CacheConsts;
 import io.github.nitouge.cache.core.sync.listener.CacheSyncMessage;
-import io.github.nitouge.cache.core.support.mdc.RunnableMdcWrapper;
 import io.github.nitouge.cache.core.pool.ThreadPoolRegistry;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -52,7 +51,7 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
     /**
      * 定义静态线程池，避免高并发情况下造成锁的竞争
      */
-    private static final ThreadPoolExecutor poolExecutor = ThreadPoolRegistry.getPool("publish_redis_msg");
+    private static final ThreadPoolExecutor poolExecutor = ThreadPoolRegistry.getPool("publish-redis-msg");
 
     /**
      * 等待ACK的消息（消息ID -> Future）
@@ -124,6 +123,12 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
         instanceId = this.getCacheConfig().getInstanceId();
         
         RedissonClient redissonClient = this.getActualClient();
+        if (redissonClient == null) {
+            // L1-only部署（无RedissonClient）：不注册监听、不启动补偿，避免启动期NPE
+            log.warn("No RedissonClient available, cache sync policy disabled (L1-only deployment)");
+            start.set(false);
+            return;
+        }
         String topicName = this.getCacheConfig().getCacheSyncPolicy().getTopic();
 
         rTopic = redissonClient.getTopic(topicName);
@@ -163,9 +168,10 @@ public class EnhancedRedisCacheSyncPolicy extends AbstractCacheSyncPolicy<Rediss
         message.setRetryCount(0);
         
         if (async) {
-            poolExecutor.execute(new RunnableMdcWrapper(() -> {
+            // 线程池满/已关闭时只告警：同步广播是旁路能力，不能把业务写路径带崩
+            submitPublish(poolExecutor, "publish-redis-msg", () -> {
                 publishWithRetry(message, maxRetries, publishMsgPeriodMilliSeconds);
-            }, message));
+            }, message);
         } else {
             publishWithRetry(message, maxRetries, publishMsgPeriodMilliSeconds);
         }

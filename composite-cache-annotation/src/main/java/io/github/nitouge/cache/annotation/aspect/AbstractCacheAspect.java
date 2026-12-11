@@ -3,6 +3,10 @@ package io.github.nitouge.cache.annotation.aspect;
 import io.github.nitouge.cache.annotation.expression.SpELExpressionParser;
 import io.github.nitouge.cache.core.api.Cache;
 import io.github.nitouge.cache.core.api.CacheManager;
+import io.github.nitouge.cache.core.api.L2Cache;
+import io.github.nitouge.cache.core.consts.enums.RedisLoadStrategyEnum;
+import io.github.nitouge.cache.core.impl.CompositeCache;
+import io.github.nitouge.cache.core.impl.level2.RedissonRBucketCache;
 import io.github.nitouge.cache.annotation.key.CacheKeyGenerator;
 import io.github.nitouge.cache.annotation.key.CustomCacheKeyGenerator;
 import io.github.nitouge.cache.core.metrics.CacheMetricsRecorder;
@@ -14,6 +18,8 @@ import org.springframework.util.StringUtils;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -255,5 +261,113 @@ public abstract class AbstractCacheAspect {
         if (metricsRecorder != null) {
             metricsRecorder.recordException(cacheName, "annotation");
         }
+    }
+
+    // ---------- L2声明冲突检测（创建期声明只生效一次，后续声明静默失效） ----------
+
+    /**
+     * 已告警过的冲突签名，用于去重。
+     *
+     * <p>冲突检测在"每次注解调用"上执行（{@code getOrCreateCache} 命中分支），若不收敛，一个高频方法
+     * 会把日志刷爆。key为 {@code cacheName + '|' + 冲突描述}，同一冲突只告警一次。
+     */
+    private final Set<String> warnedDeclarationConflicts = ConcurrentHashMap.newKeySet();
+
+    /** 去重集合上限：异常场景（cacheName极多或声明各异）下防止无界增长，超限后清空重来。 */
+    private static final int MAX_WARNED_CONFLICTS = 1024;
+
+    /**
+     * 检查"本次注解声明"与"该cacheName已存在实例的实际L2设置"是否冲突，冲突则告警（同一冲突只告警一次）。
+     *
+     * <p>背景（见 {@code docs/design/回源策略分层决策记录.md} 2.2）：某个 {@code cacheName} 的策略/TTL
+     * 由<b>第一个触发创建的方法</b>决定；之后同cacheName的不同声明既不报错也不告警地失效。
+     * 这是接入方最容易踩的静默错配，故在命中既有实例时比对并告警。
+     *
+     * <p>只比对可以精确判定的两项：
+     * <ul>
+     *   <li>{@code loadStrategy}：注解显式声明（非 {@code AUTO}）才比对；</li>
+     *   <li>{@code logicalExpirePhysicalTtlFactor}：注解声明 {@code >= 0} 才比对，且仅在实例实际策略为
+     *       {@code LOGICAL_EXPIRE} 时有意义。</li>
+     * </ul>
+     * <b>不比对TTL</b>：{@code Cache_L2.TTL()} 默认300，代码无法区分"未声明"与"声明了300"，
+     * 直接比对会给所有没重复声明 {@code cacheL2} 的方法刷误报；需要注解引入"未声明"哨兵值后再做。
+     *
+     * @param annotationType   注解名（告警文案用，如 {@code @CacheAble}）
+     * @param cacheName        缓存名
+     * @param declaredStrategy 注解声明的策略（可为 {@code AUTO}/null）
+     * @param declaredFactor   注解声明的物理TTL倍数（{@code -1} 表示未声明）
+     * @param existingCache    已存在的缓存实例
+     */
+    protected void warnOnL2DeclarationConflict(String annotationType, String cacheName,
+                                               RedisLoadStrategyEnum declaredStrategy, int declaredFactor,
+                                               Cache existingCache) {
+        // 快路径：注解没有显式声明任何L2设置（最常见），零开销返回
+        boolean strategyDeclared = declaredStrategy != null && !declaredStrategy.needResolve();
+        if (!strategyDeclared && declaredFactor < 0) {
+            return;
+        }
+        RedissonRBucketCache actualL2 = resolveRedissonL2(existingCache);
+        if (actualL2 == null) {
+            return;
+        }
+        String mismatch = describeL2Mismatch(actualL2, declaredStrategy, declaredFactor);
+        if (mismatch == null) {
+            return;
+        }
+        if (warnedDeclarationConflicts.size() >= MAX_WARNED_CONFLICTS) {
+            warnedDeclarationConflicts.clear();
+        }
+        if (!warnedDeclarationConflicts.add(cacheName + '|' + mismatch)) {
+            return;
+        }
+        log.warn("[{}] L2 declaration ignored: cacheName={} was already initialized, " +
+                        "later declarations do not take effect; {}. "
+                        + "一个cacheName的策略/倍数由首次创建它的方法决定，需要不同设置请拆分cacheName。",
+                annotationType, cacheName, mismatch);
+    }
+
+    /**
+     * 描述声明与实际设置的差异（纯函数，便于单测）。
+     *
+     * @param actual           实际的L2缓存
+     * @param declaredStrategy 注解声明的策略（{@code AUTO}/null视为未声明）
+     * @param declaredFactor   注解声明的倍数（{@code <0} 视为未声明）
+     * @return 差异描述；无差异/无法判定时返回 {@code null}
+     */
+    static String describeL2Mismatch(RedissonRBucketCache actual,
+                                     RedisLoadStrategyEnum declaredStrategy, int declaredFactor) {
+        if (actual == null) {
+            return null;
+        }
+        RedisLoadStrategyEnum actualStrategy = actual.getLoadStrategy();
+        StringBuilder sb = new StringBuilder();
+        if (declaredStrategy != null && !declaredStrategy.needResolve() && declaredStrategy != actualStrategy) {
+            sb.append("declared loadStrategy=").append(declaredStrategy)
+                    .append(" but actual=").append(actualStrategy);
+        }
+        // 倍数只在实际策略为逻辑过期时才有意义，避免无关告警
+        if (declaredFactor >= 0 && actualStrategy == RedisLoadStrategyEnum.LOGICAL_EXPIRE) {
+            int actualFactor = actual.getLogicalExpirePhysicalTtlFactor();
+            if (declaredFactor != actualFactor) {
+                if (sb.length() > 0) {
+                    sb.append("; ");
+                }
+                sb.append("declared logicalExpirePhysicalTtlFactor=").append(declaredFactor)
+                        .append(" but actual=").append(actualFactor);
+            }
+        }
+        return sb.length() == 0 ? null : sb.toString();
+    }
+
+    /** 从缓存实例解析出Redisson L2（组合缓存取其内层L2；L1-only返回null）。 */
+    private static RedissonRBucketCache resolveRedissonL2(Cache cache) {
+        if (cache instanceof RedissonRBucketCache) {
+            return (RedissonRBucketCache) cache;
+        }
+        if (cache instanceof CompositeCache) {
+            L2Cache l2 = ((CompositeCache) cache).getL2Cache();
+            return (l2 instanceof RedissonRBucketCache) ? (RedissonRBucketCache) l2 : null;
+        }
+        return null;
     }
 }

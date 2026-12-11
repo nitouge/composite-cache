@@ -47,7 +47,11 @@ public interface CacheBatchOperations {
      * @param cacheKeyBuilder 自定义的cacheKey构建器
      */
     default <K, V> Map<K, V> batchGet(List<K> keyList, Function<K, Object> cacheKeyBuilder) {
-        // 将keyList 转换为cacheKey，因K可能是自定义DTO，同时包含去重的能力
+        // 与batchGetOrLoad保持一致：null/空列表直接返回空结果，而不是NPE
+        if (keyList == null || keyList.isEmpty()) {
+            return new HashMap<>();
+        }
+        // 将keyList转换为cacheKey，因K可能是自定义DTO，同时包含去重的能力
         Map<K, Object> keyMap = new HashMap<>();
         if (null != cacheKeyBuilder) {
             keyList.forEach(key -> keyMap.put(key, cacheKeyBuilder.apply(key)));
@@ -196,7 +200,11 @@ public interface CacheBatchOperations {
      * @param cacheKeyBuilder 自定义的cacheKey构建器
      */
     default <K> void batchEvict(List<K> keyList, Function<K, Object> cacheKeyBuilder) {
-        // 将keyList 转换为cacheKey，因K可能是自定义DTO，同时包含去重的能力
+        // 与batchGetOrLoad保持一致：null/空列表直接返回，而不是NPE
+        if (keyList == null || keyList.isEmpty()) {
+            return;
+        }
+        // 将keyList转换为cacheKey，因K可能是自定义DTO，同时包含去重的能力
         Map<K, Object> keyMap = new HashMap<>();
         if (null != cacheKeyBuilder) {
             keyList.forEach(key -> keyMap.put(key, cacheKeyBuilder.apply(key)));

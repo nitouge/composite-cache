@@ -56,10 +56,32 @@ public class L2CircuitBreaker {
      */
     private final AtomicBoolean trialInFlight = new AtomicBoolean(false);
 
+    /**
+     * 状态迁移锁：保证"OPEN窗口到期 → HALF_OPEN"的判定与写入是原子的。
+     *
+     * <p>若无锁，一个在 {@code onSuccess()} 把状态恢复成CLOSED之前就读到OPEN的线程，
+     * 会在恢复之后把状态写回HALF_OPEN（不再负责推进），使已恢复的熔断器退化为半开。
+     */
+    private final Object stateLock = new Object();
+
+    /** 试探令牌的占用时间戳（ms），用于"持有者未回报"超时自愈。 */
+    private volatile long trialStartedAt = 0L;
+
+    /**
+     * 试探令牌的最长持有时间（ms）。
+     *
+     * <p>调用方在拿到令牌后<b>必须</b>回报成功/失败；若因为抛 {@link Error}、线程中断、进程内bug等原因没回报，
+     * 该令牌永不释放 → 熔断器永久停在HALF_OPEN、后续所有Redis调用被短路（L2永久降级）。
+     * 超过该时间即视为"试探丢失"，复位回OPEN重新计时。
+     */
+    private final long trialTimeoutMillis;
+
     public L2CircuitBreaker(boolean enabled, int failureThreshold, long openMillis) {
         this.enabled = enabled;
         this.failureThreshold = failureThreshold > 0 ? failureThreshold : 5;
         this.openMillis = openMillis > 0 ? openMillis : 10_000L;
+        // 试探超时取"打开时长"与30s的较大者：既不会比正常Redis超时更短而误判，也不会无限挂住
+        this.trialTimeoutMillis = Math.max(this.openMillis, 30_000L);
     }
 
     /** 当前熔断状态（CLOSED/OPEN/HALF_OPEN）。 */
@@ -78,20 +100,54 @@ public class L2CircuitBreaker {
         if (!enabled) {
             return true;
         }
-        State s = state;
-        if (s == State.CLOSED) {
+        if (state == State.CLOSED) {
             return true;
         }
-        if (s == State.OPEN) {
-            if (System.currentTimeMillis() - openedAt.get() >= openMillis) {
-                // 窗口已到：进入半开，争取唯一试探令牌
-                state = State.HALF_OPEN;
-                return trialInFlight.compareAndSet(false, true);
+        long now = System.currentTimeMillis();
+
+        if (state == State.OPEN) {
+            // 窗口未到期：短路
+            if (now - openedAt.get() < openMillis) {
+                return false;
             }
-            return false;
+            // 窗口已到期：原子地把OPEN推进为HALF_OPEN（避免把并发中刚恢复的CLOSED写回HALF_OPEN）
+            synchronized (stateLock) {
+                if (state == State.OPEN && now - openedAt.get() >= openMillis) {
+                    state = State.HALF_OPEN;
+                    // 新窗口开始：清空上一轮可能残留的令牌
+                    trialInFlight.set(false);
+                    trialStartedAt = 0L;
+                }
+            }
+            // 抢锁期间状态可能已被其它线程推进，按最新状态判断
+            if (state == State.CLOSED) {
+                return true;
+            }
+            if (state == State.OPEN) {
+                return false;
+            }
         }
+
         // HALF_OPEN：仅放行一个试探
-        return trialInFlight.compareAndSet(false, true);
+        if (trialInFlight.compareAndSet(false, true)) {
+            trialStartedAt = now;
+            return true;
+        }
+
+        // 令牌长时间未归还（调用方未回报）：视为试探丢失，复位回OPEN重新计时，避免永久降级
+        if (now - trialStartedAt > trialTimeoutMillis) {
+            synchronized (stateLock) {
+                if (state == State.HALF_OPEN && trialInFlight.get()
+                        && now - trialStartedAt > trialTimeoutMillis) {
+                    log.warn("[L2CircuitBreaker] half-open trial not reported within {}ms, reset to OPEN (self-heal)",
+                            trialTimeoutMillis);
+                    openedAt.set(now);
+                    state = State.OPEN;
+                    trialInFlight.set(false);
+                }
+            }
+        }
+        return false;
     }
 
     /**

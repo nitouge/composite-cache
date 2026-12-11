@@ -30,6 +30,8 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 中央缓存管理器：按cacheName懒加载式动态创建并缓存各 {@link Cache} 实例，
@@ -106,6 +108,20 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
     private CacheSyncPolicy<?> startedSyncPolicy;
 
     /**
+     * 进程内活跃的本类实例数量。
+     *
+     * <p>过期刷新 / NullValue清理用的是<b>进程级共享调度器</b>（{@code ExpiredCacheRefreshSupport} /
+     * {@code NullValueClearSupport}），其 {@code shutdown()} 会永久停掉调度器（且已提交的周期任务被取消、
+     * 不会自动重建）。若任一实例销毁就无条件停掉共享调度器，其它仍存活的管理器（父子容器、
+     * 上下文refresh、同JVM多Spring上下文）下的缓存会<b>静默失去</b>过期刷新与空值清理能力。
+     * 故仅在"最后一个"管理器销毁时才停。
+     */
+    private static final AtomicInteger ACTIVE_MANAGERS = new AtomicInteger(0);
+
+    /** destroy()幂等标记：避免重复调用把引用计数减成负数、提前停掉共享调度器。 */
+    private final AtomicBoolean destroyed = new AtomicBoolean(false);
+
+    /**
      * 创建管理器并完成一次性装配：解析cacheMode、构建L1/L2 provider与跨节点同步策略
      * （装配细节见 {@link CacheProviderHolder}）。
      *
@@ -119,6 +135,7 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
         this.cacheConfig = cacheConfig;
         this.redissonClient = redissonClient;
         this.cacheProviderHolder = CacheProviderHolder.init(cacheConfig, redissonClient);
+        ACTIVE_MANAGERS.incrementAndGet();
     }
 
     /**
@@ -205,9 +222,15 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
     /**
      * 关闭由本管理器启动的后台资源：同步策略（RTopic监听 + 补偿线程）与延迟双删调度器。
      * <p>由Spring在销毁Bean时自动调用，避免上下文关闭/刷新时监听器与线程泄漏。
+     *
+     * <p>进程级共享的刷新/空值清理调度器只在<b>最后一个</b>管理器销毁时关闭（见 {@code ACTIVE_MANAGERS}），
+     * 避免拖垮同JVM内其它仍存活的管理器。
      */
     @Override
     public void destroy() {
+        if (!destroyed.compareAndSet(false, true)) {
+            return;
+        }
         // 先取消每个缓存注册的周期任务（过期刷新 / NullValue清理）：动态缓存场景下这些任务由进程级
         // 共享调度器持有并强引用缓存实例，不取消则任务与其引用的缓存对象永远不会被回收。
         for (Cache cache : cacheContainer.values()) {
@@ -223,9 +246,11 @@ public class CompositeCacheManager implements CacheManager, InitializingBean, Di
         if (consistencyScheduler != null) {
             consistencyScheduler.shutdownNow();
         }
-        // 关闭共享的刷新 / NullValue清理调度器，停止其后台守护任务，避免上下文关闭后任务残留
-        ExpiredCacheRefreshSupport.shutdown();
-        NullValueClearSupport.shutdown();
+        // 最后一个管理器销毁时才停掉共享调度器（守护线程，本身不会阻止JVM退出）
+        if (ACTIVE_MANAGERS.decrementAndGet() <= 0) {
+            ExpiredCacheRefreshSupport.shutdown();
+            NullValueClearSupport.shutdown();
+        }
     }
 
     /**

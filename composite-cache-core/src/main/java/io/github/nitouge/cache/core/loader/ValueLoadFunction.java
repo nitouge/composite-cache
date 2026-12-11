@@ -115,11 +115,18 @@ public class ValueLoadFunction implements Function<Object, Object> {
     
     /**
      * 处理没有L2缓存的场景
+     *
+     * <p><b>没有有效回源方法时返回 {@code null} 而不是空值占位</b>：{@link LoadValueTask#call()} 在没有valueLoader
+     * 时返回null，若再经 {@link #toStoreValue} 包装成 {@link NullValueWrapper}，会把L1里<b>已有的真实值</b>
+     * 覆盖成"空值命中"（后续读取返回null且 {@code isExists=true}），最长持续到空值过期时间。
+     * 典型触发：cross-node REFRESH广播 / {@code refreshAll()} 刷新由 {@code put}/{@code batchPut} 写入、
+     * 从未登记过loader的key。返回null表示"本次没有可写入的新值"，缓存项保持原样。
      */
     private Object handleNoL2Cache(Object key) throws Exception {
-        if (loadValueTask == null) {
-            log.debug("L2Cache and valueLoader are null, return null, cacheName={}, key={}", cacheName, key);
-            return toStoreValue(key, null);
+        if (loadValueTask == null || loadValueTask.getValueLoader() == null) {
+            log.debug("L2Cache and valueLoader are null, keep cached value as-is, cacheName={}, key={}",
+                    cacheName, key);
+            return null;
         }
         
         CacheAccessLog.loadFromSourceNoL2(cacheName, key);
@@ -156,8 +163,8 @@ public class ValueLoadFunction implements Function<Object, Object> {
         
         // 集群环境下的特殊处理：避免缓存NullValue导致数据不一致
         if (value == null && !hasValueLoader()) {
-            log.debug("ValueLoader is null and value is null, return null to avoid caching NullValue, cacheName={}, key={}",
-                    cacheName, key);
+            log.debug("ValueLoader is null and value is null, return null to avoid caching NullValue," +
+                            " cacheName={}, key={}", cacheName, key);
             return null;
         }
         

@@ -6,6 +6,7 @@ import io.github.nitouge.cache.core.api.L2Cache;
 import io.github.nitouge.cache.core.config.CacheConfig;
 import io.github.nitouge.cache.core.consistency.CacheDeleteCompensation;
 import io.github.nitouge.cache.core.impl.base.AbstractAdaptingCache;
+import io.github.nitouge.cache.core.impl.level2.RedissonRBucketCache;
 import io.github.nitouge.cache.core.metrics.CacheMetricsRecorder;
 import io.github.nitouge.cache.core.metrics.NoOpCacheMetricsRecorder;
 import io.github.nitouge.cache.core.support.penetration.CacheBloomFilter;
@@ -280,6 +281,9 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
 
     /**
      * 删除L2缓存；若开启删除失败补偿且删除抛异常，则记录失败交由补偿器重试，否则按原行为抛出。
+     *
+     * <p>走 {@link #evictL2Only(Object)} 而不是直接 {@code l2Cache.evict(key)}：后者在L2开启降级时会把
+     * 连接异常/熔断短路<b>吞掉并正常返回</b>，使这里既没删成、也不会记录补偿（脏数据永久残留）。
      */
     private void evictL2WithCompensation(Object key) {
         boolean compensationEnabled = deleteCompensation != null
@@ -290,7 +294,7 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
             return;
         }
         try {
-            l2Cache.evict(key);
+            evictL2Only(key);
         } catch (RuntimeException e) {
             log.error("L2 evict failed, record for compensation, cacheName={}, key={}", getCacheName(), key, e);
             deleteCompensation.recordDeleteFailure(getCacheName(), key);
@@ -304,9 +308,16 @@ public class CompositeCache extends AbstractAdaptingCache implements Cache {
      * 若复用 {@link #evict(Object)}，失败会被 {@link #evictL2WithCompensation} 吞掉并重新记录一条
      * retryCount=0的新记录，使补偿器误判成功、重试计数永远无法推进。
      *
+     * <p>对Redisson L2走 {@code evictStrictly}：降级/熔断导致的"跳过删除"必须表现为异常，
+     * 否则补偿器会把记录当成功丢弃。
+     *
      * @param key 业务key
      */
     public void evictL2Only(Object key) {
+        if (l2Cache instanceof RedissonRBucketCache) {
+            ((RedissonRBucketCache) l2Cache).evictStrictly(key);
+            return;
+        }
         l2Cache.evict(key);
     }
 

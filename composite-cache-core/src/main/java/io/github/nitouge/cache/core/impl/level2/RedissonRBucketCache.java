@@ -23,6 +23,8 @@ import io.github.nitouge.cache.core.support.mdc.MdcBiConsumerWrapper;
 import io.github.nitouge.cache.core.util.RandomUtil;
 import io.github.nitouge.cache.core.wrapper.LogicalExpireWrapper;
 import io.github.nitouge.cache.core.wrapper.NullValueWrapper;
+import lombok.Getter;
+import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBatch;
 import org.redisson.api.RBucket;
@@ -41,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -90,6 +93,9 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     /** 逻辑过期首次加载锁的租期上限（秒） */
     private static final int LOGICAL_FIRST_LOAD_TIMEOUT_SECONDS = 10;
 
+    /** 逻辑过期异步刷新锁的租约（秒）：防止持锁实例异常退出后该key的刷新被永久阻塞 */
+    private static final long LOGICAL_REFRESH_LOCK_LEASE_SECONDS = 30L;
+
     /** 健康检查探活使用的固定key（只读，不会创建数据） */
     private static final String HEALTH_CHECK_KEY = "__l2_ping__";
 
@@ -105,6 +111,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     private final RedissonClient redissonClient;
 
     /** 回源策略：NONE / LOCK / LOGICAL_EXPIRE */
+    @Getter
     private final RedisLoadStrategyEnum loadStrategy;
 
     /** LOCK策略专用分布式锁容器；非LOCK策略时为null */
@@ -122,8 +129,15 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
      * 是否记录 {@code cache.load} 指标（回源耗时/成败）。
      *
      * <p>仅L2-only部署时由CacheManager打开；作为CompositeCache内层L2时由组合层统一记录，
-     * 这里保持关闭，避免同一次回源被计两次（C10-4）。
+     * 这里保持关闭，避免同一次回源被计两次。
+     * -- SETTER --
+     *  打开/关闭
+     *  指标（仅L2-only部署由CacheManager打开）。
+     *
+     * @param recordLoadMetrics true表示在L2自身的回源加载路径上记录load耗时/成败
+
      */
+    @Setter
     private volatile boolean recordLoadMetrics = false;
 
     /** 降级开关：是否启用熔断器 */
@@ -192,11 +206,66 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         int maxLoads = redisConfig.getDegradeMaxConcurrentLoads();
         this.degradeSemaphore = (degradeEnabled && maxLoads > 0) ? new Semaphore(maxLoads) : null;
 
-        log.info("[RedissonRBucketCache] init, cacheName={}, loadStrategy={}, degradeEnabled={}",
+        // 打印"最终生效"的L2设置及来源
+        log.info("[RedissonRBucketCache] init, cacheName={}, loadStrategy={}, strategySource={}, "
+                        + "logicalExpirePhysicalTtlFactor={}, expireTime={}, degradeEnabled={}",
                 cacheName,
                 loadStrategy,
+                resolveStrategySource(),
+                resolveLogicalExpirePhysicalTtlFactor(),
+                describeExpireTime(),
                 degradeEnabled
         );
+    }
+
+    /**
+     * 当前实际生效的逻辑过期物理TTL倍数（只读出口）。
+     *
+     * <p>语义见 {@link CacheConfig.RedisConfig#getLogicalExpirePhysicalTtlFactor()}：
+     * {@code 0}=不设物理TTL，{@code >=1}=物理TTL = 逻辑TTL × 倍数。仅 {@code LOGICAL_EXPIRE} 下有意义。
+     *
+     * @return 生效的倍数
+     */
+    public int getLogicalExpirePhysicalTtlFactor() {
+        return resolveLogicalExpirePhysicalTtlFactor();
+    }
+
+    /**
+     * 回源策略的来源（仅用于日志与诊断，不参与任何运行时判断）。
+     */
+    enum StrategySource {
+        /** 来自调用方的cacheName级设置（注解 {@code @Cache_L2}，或编程式 {@code CacheSetting}）。 */
+        SETTING,
+
+        /** 来自全局配置 {@code composite-cache.config.redis.load-strategy}。 */
+        GLOBAL_CONFIG,
+
+        /** 来自全局旧字段 {@code redis.lock} 的推导（向后兼容）。 */
+        LEGACY_LOCK_FLAG
+    }
+
+    /**
+     * 解析生效策略的来源（与 {@link #resolveLoadStrategy} 的判定顺序保持一致）。
+     *
+     * <p>包级可见：单测直接验证"注解 / 全局 / 旧lock字段"三种来源的判定。
+     */
+    StrategySource resolveStrategySource() {
+        if (l2CacheSetting != null
+                && l2CacheSetting.getLoadStrategy() != null
+                && !l2CacheSetting.getLoadStrategy().needResolve()) {
+            return StrategySource.SETTING;
+        }
+        return redisConfig.getLoadStrategy() != null
+                ? StrategySource.GLOBAL_CONFIG
+                : StrategySource.LEGACY_LOCK_FLAG;
+    }
+
+    /** 过期时间的日志描述（L2设置缺失时降级为 n/a，避免构造期为了打日志而NPE）。 */
+    private String describeExpireTime() {
+        if (l2CacheSetting == null) {
+            return "n/a";
+        }
+        return l2CacheSetting.getExpireTime() + " " + l2CacheSetting.getExpireTimeUnit();
     }
 
     /**
@@ -239,15 +308,6 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         if (metricsRecorder != null) {
             this.metricsRecorder = metricsRecorder;
         }
-    }
-
-    /**
-     * 打开/关闭 {@code cache.load} 指标（仅L2-only部署由CacheManager打开）。
-     *
-     * @param recordLoadMetrics true表示在L2自身的回源加载路径上记录load耗时/成败
-     */
-    public void setRecordLoadMetrics(boolean recordLoadMetrics) {
-        this.recordLoadMetrics = recordLoadMetrics;
     }
 
     /**
@@ -458,6 +518,34 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         });
     }
 
+    /**
+     * 严格删除：如实反映"是否真的删掉了"，不做降级吞异常。
+     *
+     * <p>{@link #evict(Object)} 在 {@code degradeEnabled=true} 时会吞掉连接异常/熔断短路（返回正常），
+     * 这对业务读路径是正确的降级语义，但<b>删除失败补偿</b>必须能感知失败：
+     * 否则补偿器会把"根本没删"的记录当成功丢弃，脏数据永久留在Redis里（TTL=-1时永不消失）。
+     *
+     * <p>因此本方法：
+     * <ul>
+     *   <li>熔断处于非CLOSED（本次必然被短路、不会真的访问Redis）→ 抛 {@link RedisException}；</li>
+     *   <li>Redis访问异常 → 原样向上抛（不降级吞掉）。</li>
+     * </ul>
+     *
+     * @param key 业务key
+     */
+    public void evictStrictly(Object key) {
+        String cacheKey = buildKey(key);
+        if (degradeEnabled) {
+            L2CircuitBreaker.State state = breaker.state();
+            if (state != L2CircuitBreaker.State.CLOSED) {
+                throw new RedisException("[RedissonRBucketCache] L2 degraded (circuit=" + state
+                        + "), evict skipped, cacheName=" + getCacheName() + ", key=" + cacheKey);
+            }
+        }
+        boolean result = getBucket(cacheKey).delete();
+        log.debug("evictStrictly, cacheName={}, key={}, result={}", getCacheName(), cacheKey, result);
+    }
+
     /** 按cacheName前缀批量删除（需use-prefix=true，基于SCAN）。 */
     @Override
     public void clear() {
@@ -487,7 +575,10 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
 
     @Override
     public <K, V> Map<K, V> batchGet(Map<K, Object> keyMap, boolean returnNullValueKey) {
-        Map<K, V> fallback = Collections.emptyMap();
+        // 降级回退值必须是<b>可变</b>Map：上层AbstractAdaptingCache#batchGetOrLoad会把回源结果
+        // putAll进batchGet的返回值；用Collections.emptyMap()（不可变）会在熔断降级时抛
+        // UnsupportedOperationException，正好在"Redis不可用、最需要降级回源"时把批量读打挂。
+        Map<K, V> fallback = new HashMap<>();
         return l2Read(() -> doBatchGet(keyMap, returnNullValueKey), fallback);
     }
 
@@ -573,11 +664,13 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
                     );
                     return (T) fromCacheValue(wrapper.getData());
                 }
-                log.debug("[RedissonRBucketCache] logical-expire stale, async refresh, cacheName={}, key={}",
-                        getCacheName(),
-                        cacheKey
+                long now = System.currentTimeMillis();
+                log.debug("[RedissonRBucketCache] logical-expire stale, async refresh, cacheName={}, key={}, "
+                                + "ageMillis={}, expiredForMillis={}, createTime={}",
+                        getCacheName(), cacheKey, wrapper.ageMillis(now),
+                        -wrapper.remainingMillis(now), wrapper.getCreateTime()
                 );
-                triggerAsyncRefresh(key, cacheKey, valueLoader);
+                triggerAsyncRefresh(key, cacheKey, valueLoader, wrapper.getCreateTime());
                 return (T) fromCacheValue(wrapper.getData());
             }
 
@@ -725,30 +818,162 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         }
     }
 
-    /** 逻辑过期：异步刷新（提交到刷新线程池，分布式锁单飞）。 */
-    private void triggerAsyncRefresh(Object key, String cacheKey, Callable<?> valueLoader) {
+    /**
+     * 逻辑过期：异步刷新（提交到刷新线程池，分布式锁单飞）。
+     *
+     * <p>两个保护：
+     * <ul>
+     *   <li>刷新锁带租约（{@link #LOGICAL_REFRESH_LOCK_LEASE_SECONDS}），持锁实例异常退出不会把该key的刷新永久卡死；</li>
+     *   <li>回写前用 {@link #shouldSkipRefresh(Object, long)} 判断回源期间是否出现了更新的写入/删除，
+     *       避免用旧数据覆盖新值、或把已删除的数据写回缓存。</li>
+     * </ul>
+     *
+     * <p>刷新任务提交失败（线程池满/已关闭）只告警、不影响本次读请求：逻辑过期路径此时本就持有可返回的旧值，
+     * 让"异步刷新"的排队失败把读请求打成异常，等于把可用性最高的策略变成最容易失败的路径。
+     *
+     * @param triggerCreateTime 触发本次刷新的包装器写入时间戳（用于判断回写时数据是否已被更新）
+     */
+    private void triggerAsyncRefresh(Object key, String cacheKey, Callable<?> valueLoader, long triggerCreateTime) {
         if (valueLoader == null) {
             return;
         }
-        LOGICAL_REFRESH_POOL.execute(() -> {
+        Runnable refreshTask = () -> {
             RLock lock = redissonClient.getLock(cacheKey + CacheConsts.SPLIT_SINGLE + "logical_refresh");
             boolean locked = false;
             try {
-                locked = lock.tryLock();
+                locked = lock.tryLock(0, LOGICAL_REFRESH_LOCK_LEASE_SECONDS, TimeUnit.SECONDS);
                 if (!locked) {
                     return;
                 }
                 Object value = valueLoader.call();
-                put(key, value);
-                log.debug("[RedissonRBucketCache] logical-expire async refresh done, cacheName={}, key={}", getCacheName(), cacheKey);
-            } catch (Exception e) {
-                log.error("[RedissonRBucketCache] logical-expire async refresh failed, cacheName={}, key={}", getCacheName(), cacheKey, e);
-            } finally {
-                if (locked && lock.isHeldByCurrentThread()) {
-                    lock.unlock();
+                Object latest = getBucket(cacheKey).get();
+                if (shouldSkipRefresh(latest, triggerCreateTime)) {
+                    log.debug("[RedissonRBucketCache] logical-expire refresh skipped (cache changed meanwhile), "
+                                    + "cacheName={}, key={}, triggerCreateTime={}",
+                            getCacheName(), cacheKey, triggerCreateTime);
+                    recordRefreshSkip();
+                    return;
                 }
+                put(key, value);
+                log.debug("[RedissonRBucketCache] logical-expire async refresh done, " +
+                                "cacheName={}, key={}, triggerCreateTime={}",
+                        getCacheName(), cacheKey, triggerCreateTime);
+            } catch (Exception e) {
+                log.error("[RedissonRBucketCache] logical-expire async refresh failed, cacheName={}, key={}",
+                        getCacheName(), cacheKey, e);
+                recordRefreshFailure();
+            } finally {
+                unlockQuietly(lock, locked, cacheKey);
             }
-        });
+        };
+        submitRefresh(logicalRefreshPool(), refreshTask, getCacheName(), cacheKey);
+    }
+
+    /**
+     * 释放刷新锁，并吞掉"租约已过期"导致的 {@link IllegalMonitorStateException}。
+     *
+     * <p>{@code isHeldByCurrentThread()} 只是本地判断：租约（{@link #LOGICAL_REFRESH_LOCK_LEASE_SECONDS}）
+     * 可能在发布耗时超过租约时先到期，此时Redis侧锁已释放、再unlock会抛异常。若不吞掉，
+     * 它会在<b>刷新线程池的线程</b>上变成未捕获异常（线程被替换 + 打印到stderr），是没有意义的噪音。
+     */
+    private static void unlockQuietly(RLock lock, boolean locked, String cacheKey) {
+        if (!locked) {
+            return;
+        }
+        try {
+            if (lock.isHeldByCurrentThread()) {
+                lock.unlock();
+            }
+        } catch (IllegalMonitorStateException e) {
+            log.debug("[RedissonRBucketCache] logical-expire refresh lock lease already expired, skip unlock, key={}",
+                    cacheKey);
+        }
+    }
+
+    /**
+     * 逻辑过期异步刷新线程池。
+     *
+     * <p>包级可见且非final：单测可覆盖为"提交即拒绝"的池，验证刷新排队失败不会影响读请求。
+     */
+    ThreadPoolExecutor logicalRefreshPool() {
+        return LOGICAL_REFRESH_POOL;
+    }
+
+    /**
+     * 提交异步刷新任务；线程池已关闭或队列已满时只告警，不向上抛。
+     *
+     * <p>线程池的拒绝策略是 {@code DefaultAbortPolicy}（抛 {@link RejectedExecutionException}），
+     * 而提交动作发生在<b>调用方线程</b>上，若不吞掉该异常，逻辑过期读会因"刷新任务排不上队"而失败。
+     *
+     * @return true=已提交；false=被拒绝（本轮跳过刷新，旧值仍会正常返回）
+     */
+    static boolean submitRefresh(ThreadPoolExecutor pool, Runnable refreshTask, String cacheName, String cacheKey) {
+        try {
+            pool.execute(refreshTask);
+            return true;
+        } catch (RejectedExecutionException e) {
+            log.warn("[RedissonRBucketCache] logical-expire async refresh rejected (pool full or shutdown), "
+                    + "skip this refresh round, cacheName={}, key={}", cacheName, cacheKey);
+            return false;
+        }
+    }
+
+    /**
+     * 刷新"跳过"埋点：回源期间缓存已被删除/已被更新写入/存储形态已变，本次结果不回写。
+     *
+     * <p><b>为什么用latency而不是 exception</b>：跳过是逻辑过期的<b>正常保护</b>（并发写赢过刷新、或
+     * 数据已被删除），不是错误。记到 {@code cache.exception} 会污染异常率，记到 {@code cache.load}
+     * 会拉低回源成功率；用 {@code cache.latency{operation="l2-refresh-skip"}} 的 <i>count</i> 作发生次数，
+     * 既不撒谎也能被Prometheus告警消费。
+     *
+     * <p>包级可见：便于单测直接验证埋点（不依赖线程池时序）。
+     */
+    void recordRefreshSkip() {
+        metricsRecorder.recordLatency(getCacheName(), "l2-refresh-skip", 0L, TimeUnit.NANOSECONDS);
+    }
+
+    /**
+     * 刷新"失败"埋点（回源抛异常 / 写回失败）。
+     *
+     * <p>独立异常计数的原因：L2-only部署下回源耗时由 {@code wrapWithLoadMetrics} 记录，组合层部署下
+     * 由组合层记录，这里再加一次 {@code cache.load} 会重复计数；用 {@code cache.exception{operation=...}}
+     * 单独表达"异步刷新这条路失败了"。
+     *
+     * <p>包级可见：便于单测直接验证埋点。
+     */
+    void recordRefreshFailure() {
+        metricsRecorder.recordException(getCacheName(), "l2-refresh-fail");
+    }
+
+    /**
+     * 刷新回写前的冲突检查：判断回源完成后的最新值是否已"不是触发时的那份数据"。
+     *
+     * <p>阻塞/包路径的写都会刷新 {@link LogicalExpireWrapper#getCreateTime()}（写入时间戳），
+     * 因此只要最新包装器的写入时间晚于触发刷新的时间，就说明期间有其它写入（put/其它实例刷新），
+     * 本次刷新结果可能更旧，跳过回写。
+     *
+     * <p>返回true的三种情况：
+     * <ul>
+     *   <li>最新值为null：回源期间被删除（evict/clear）或物理过期，回写会"复活"已删除数据；</li>
+     *   <li>最新值不是逻辑过期包装器：已被其它值形态覆盖（如策略切换/手工写入），不再用旧包装回填；</li>
+     *   <li>最新包装器写入时间晚于触发时间：期间已有更新写入，旧刷新结果不应覆盖新值。</li>
+     * </ul>
+     *
+     * <p>局限：写入时间戳由各节点本地时钟产生，同一毫秒内的两次写入、或节点间时钟偏差较大时，
+     * 时间先后可能判断不准，只能做到"尽力而为"的冲突检测。
+     *
+     * @param latest            回源完成后从Redis读到的最新原始值
+     * @param triggerCreateTime 触发本次刷新的包装器写入时间戳
+     * @return true=跳过本次回写
+     */
+    static boolean shouldSkipRefresh(Object latest, long triggerCreateTime) {
+        if (latest == null) {
+            return true;
+        }
+        if (!(latest instanceof LogicalExpireWrapper)) {
+            return true;
+        }
+        return ((LogicalExpireWrapper) latest).getCreateTime() > triggerCreateTime;
     }
 
     // ---------- 写入实现 ----------
@@ -768,7 +993,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         setBucketWithExpire(bucket, storeValue, expire.getKey(), expire.getValue());
     }
 
-    /** putIfAbsent 的Redis端实现（兼容逻辑过期包装与各类TTL）。 */
+    /** putIfAbsent的Redis端实现（兼容逻辑过期包装与各类TTL）。 */
     private Object doPutIfAbsent(Object key, Object value) {
         String cacheKey = buildKey(key);
         RBucket<Object> bucket = getBucket(cacheKey);
@@ -781,8 +1006,8 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         if (isLogicalExpire()) {
             LogicalExpireWrapper wrapper = buildLogicalExpireWrapper(storeValue, expire.getKey(), expire.getValue());
             int factor = resolveLogicalExpirePhysicalTtlFactor();
-            // factor = 0: no physical TTL
-            // factor >= 1: physical TTL = logical TTL * factor
+            // factor = 0：不设物理TTL
+            // factor >= 1：物理TTL = 逻辑TTL × factor
             if (factor == 0) {
                 setResult = bucket.setIfAbsent(wrapper);
             } else {
@@ -791,7 +1016,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
                 setResult = bucket.setIfAbsent(wrapper, Duration.ofMillis(physicalMs));
             }
         } else if (expire.getKey() == -1) {
-            // TTL = -1: never expire (all strategies support this)
+            // TTL = -1：永不过期（各策略都支持）
             setResult = bucket.setIfAbsent(storeValue);
         } else if (expire.getKey() > 0) {
             setResult = bucket.setIfAbsent(storeValue, Duration.ofMillis(expire.getValue().toMillis(expire.getKey())));
@@ -865,14 +1090,25 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
             RBatch batch = redissonClient.createBatch();
             for (Object key : partition) {
                 String cacheKey = buildKey(key);
-                Object storeValue = toCacheValue(dataMap.get(key));
+                Object rawValue = dataMap.get(key);
+                if (!isAllowNullValues() && rawValue == null) {
+                    // 与单key put语义一致：不允许空值时，null表示"删除该缓存项"，
+                    // 而不是交给toCacheValue抛IllegalArgumentException把整批写打挂
+                    batch.getBucket(cacheKey).deleteAsync();
+                    continue;
+                }
+                Object storeValue = toCacheValue(rawValue);
                 Map.Entry<Long, TimeUnit> expire = dealExpireTime(storeValue);
 
                 if (isLogicalExpire()) {
-                    LogicalExpireWrapper wrapper = buildLogicalExpireWrapper(storeValue, expire.getKey(), expire.getValue());
+                    LogicalExpireWrapper wrapper = buildLogicalExpireWrapper(
+                            storeValue,
+                            expire.getKey(),
+                            expire.getValue());
+
                     int factor = resolveLogicalExpirePhysicalTtlFactor();
-                    // factor = 0: no physical TTL
-                    // factor >= 1: physical TTL = logical TTL * factor
+                    // factor = 0：不设物理TTL
+                    // factor >= 1：物理TTL = 逻辑TTL × factor
                     if (factor == 0) {
                         batch.getBucket(cacheKey).setAsync(wrapper);
                     } else {
@@ -881,7 +1117,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
                         batch.getBucket(cacheKey).setAsync(wrapper, physicalMs, TimeUnit.MILLISECONDS);
                     }
                 } else if (expire.getKey() == -1) {
-                    // TTL = -1: never expire (all strategies support this)
+                    // TTL = -1：永不过期（各策略都支持）
                     batch.getBucket(cacheKey).setAsync(storeValue);
                 } else if (expire.getKey() > 0) {
                     batch.getBucket(cacheKey).setAsync(storeValue, expire.getKey(), expire.getValue());
@@ -928,19 +1164,19 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
     // =====================================================================
 
     /**
-     * Unified write entry: eliminates duplicate logic in doPut / doBatchPut / putLogicalExpire
+     * 统一写入入口：收敛各写路径中重复的TTL归一与逻辑过期包装处理
      */
     private void setBucketWithExpire(RBucket<Object> bucket, Object value, long expireTime, TimeUnit timeUnit) {
         if (isLogicalExpire()) {
             LogicalExpireWrapper wrapper = buildLogicalExpireWrapper(value, expireTime, timeUnit);
             int factor = resolveLogicalExpirePhysicalTtlFactor();
-            // If factor = 0, no physical TTL (never expire)
+            // factor = 0：不设物理TTL（永不过期）
             if (factor == 0) {
                 bucket.set(wrapper);
                 log.debug("put logical-expire (no physical ttl), cacheName={}, logicalExpireAt={}, key={}",
                         getCacheName(), wrapper.getLogicalExpireAt(), bucket.getName());
             } else {
-                // Set physical TTL = logical TTL * factor, as a fallback protection
+                // 物理TTL = 逻辑TTL × factor，作为兜底保护
                 long logicalMs = timeUnit.toMillis(expireTime);
                 long physicalMs = logicalMs * factor;
                 bucket.set(wrapper, Duration.ofMillis(physicalMs));
@@ -948,7 +1184,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
                         getCacheName(), wrapper.getLogicalExpireAt(), physicalMs, bucket.getName());
             }
         } else if (expireTime == -1) {
-            // TTL = -1: never expire (all strategies support this)
+            // TTL = -1：永不过期（各策略都支持）
             bucket.set(value);
             log.debug("put (never expire, TTL=-1), cacheName={}, key={}", getCacheName(), bucket.getName());
         } else if (expireTime > 0) {
@@ -972,7 +1208,7 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
         return new LogicalExpireWrapper(value, System.currentTimeMillis() + logicalMs);
     }
 
-    /** 统一判断valueLoader是否有效（消除4处嵌套 instanceof） */
+    /** 统一判断valueLoader是否有效 */
     private boolean hasEffectiveLoader(Callable<?> valueLoader) {
         if (!(valueLoader instanceof PublishMessageTask)) {
             return true;
@@ -1105,11 +1341,11 @@ public class RedissonRBucketCache extends AbstractAdaptingCache implements L2Cac
             return new AbstractMap.SimpleEntry<>(seconds, TimeUnit.SECONDS);
         }
         long expire = getExpireTime();
-        // TTL = -1 means never expire (no jitter for -1)
+        // TTL = -1表示永不过期，不做抖动
         if (expire == -1) {
             return new AbstractMap.SimpleEntry<>(-1L, getExpireTimeUnit());
         }
-        // For positive TTL, apply jitter
+        // 正数TTL才叠加抖动
         expire = Math.max(0, expire);
         expire = RandomUtil.jitter(expire, redisConfig.getTtlJitterRatio());
         return new AbstractMap.SimpleEntry<>(expire, getExpireTimeUnit());

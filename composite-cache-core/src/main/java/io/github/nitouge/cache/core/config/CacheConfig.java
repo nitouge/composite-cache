@@ -288,7 +288,8 @@ public class CacheConfig {
         private String redissonYamlConfig;
 
         /**
-         * Redisson Config
+         * Redisson配置对象：非null时直接使用；为null时由 {@link #getRedissonConfig()} 按
+         * {@link #redissonYamlConfig} 解析生成并回填
          */
         private org.redisson.config.Config redissonConfig;
 

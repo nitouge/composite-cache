@@ -44,10 +44,12 @@ Composite Cache 是一个高性能、易扩展的多级缓存框架，支持一�
 
 - [用户指南](docs/USER_GUIDE.md) — 快速上手、注解说明、编程式 API、批量操作
 - [配置指南](docs/CONFIGURATION_GUIDE.md) — 完整配置项说明、缓存难题对应配置
-- [快速开始与 Starter 指南](QUICK_START.md) — 5 分钟接入、自动装配、配置与 Actuator 端点
+- [快速开始与 Starter 指南](QUICK_START.md) — 快速接入、自动装配、配置与 Actuator 端点
 - [架构总览](docs/architecture/01-架构总览.md) — 分层结构与模块划分
+- [缓存条目生命周期](docs/architecture/06-缓存条目生命周期.md) — 一个 key 怎么存、怎么更新、怎么删、怎么同步
 - [一致性专题](docs/consistency/01-延迟双删.md) — 延迟双删、双写、逻辑过期、Canal
 - [设计参考](docs/design/缓存设计参考.md) — Key 生成、L2 数据结构与后续优化
+- [回源策略分层决策](docs/design/回源策略分层决策记录.md) — 策略粒度、切换与迁移的取舍
 - [性能与压测](docs/performance/03-端到端压测.md) — JMH、延迟分位、端到端数据
 
 ## 🏗️ 架构设计

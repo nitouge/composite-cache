@@ -81,7 +81,7 @@ public class CacheHealthIndicator implements HealthIndicator {
     }
 
     /**
-     * 探测单个缓存，返回 "UP" / "ABSENT" / "DEGRADED(...)"——异常被收敛为该缓存的明细，不向上抛。
+     * 探测单个缓存，返回"UP" / "ABSENT" / "DEGRADED(...)"——异常被收敛为该缓存的明细，不向上抛。
      */
     private String probe(String cacheName) {
         try {
@@ -95,21 +95,34 @@ public class CacheHealthIndicator implements HealthIndicator {
             if (cache instanceof CompositeCache) {
                 L2Cache l2 = ((CompositeCache) cache).getL2Cache();
                 if (l2 instanceof RedissonRBucketCache) {
-                    RedissonRBucketCache redisL2 = (RedissonRBucketCache) l2;
-                    // 真实探活：绕过降级/熔断包装，覆盖"Redis已不可达但失败次数未达阈值"的窗口
-                    if (!redisL2.ping()) {
-                        return "DEGRADED(L2:unreachable)";
-                    }
-                    L2CircuitBreaker.State state = redisL2.getL2DegradeState();
-                    if (state != null && state != L2CircuitBreaker.State.CLOSED) {
-                        return "DEGRADED(L2:" + state.name() + ")";
-                    }
+                    return probeL2((RedissonRBucketCache) l2);
                 }
+            } else if (cache instanceof RedissonRBucketCache) {
+                // L2-only部署：缓存本身即L2，同样需要真实探活（否则Redis不可达时仍报UP）
+                return probeL2((RedissonRBucketCache) cache);
             }
             return "UP";
         } catch (Exception e) {
             log.warn("Health check failed for cache: {}", cacheName, e);
             return "DEGRADED(" + e.getClass().getSimpleName() + ")";
         }
+    }
+
+    /**
+     * 探测Redis层：先真实ping（绕过降级/熔断包装），再对齐熔断器状态。
+     *
+     * @param redisL2 Redis二级缓存
+     * @return "UP" / "DEGRADED(L2:...)" 明细
+     */
+    private String probeL2(RedissonRBucketCache redisL2) {
+        // 真实探活：绕过降级/熔断包装，覆盖"Redis已不可达但失败次数未达阈值"的窗口
+        if (!redisL2.ping()) {
+            return "DEGRADED(L2:unreachable)";
+        }
+        L2CircuitBreaker.State state = redisL2.getL2DegradeState();
+        if (state != null && state != L2CircuitBreaker.State.CLOSED) {
+            return "DEGRADED(L2:" + state.name() + ")";
+        }
+        return "UP";
     }
 }

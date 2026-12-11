@@ -216,36 +216,45 @@ public class CompositeAspect extends AbstractCacheAspect {
         }
         
         try {
-            // 执行方法
+            // 先执行业务方法：其异常原样抛出，绝不能被包装成"缓存操作失败"
+            //（否则业务异常类型丢失，事务回滚规则/全局异常映射/重试策略全部失效）
             Object result = joinPoint.proceed();
 
-            // 生成缓存Key：keyExpr优先（可引用#result），否则回退 类名:方法名:参数
-            Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
-                    joinPoint.getTarget(), result, "@CachePut");
+            try {
+                // 生成缓存Key：keyExpr优先（可引用#result），否则回退 类名:方法名:参数
+                Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
+                        joinPoint.getTarget(), result, "@CachePut");
 
-            if (key == null) {
-                throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, null);
-            }
+                if (key == null) {
+                    throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, null);
+                }
 
-            // 获取或创建缓存（缺失时按注解配置创建，避免空指针）
-            Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(),
-                    annotation.cacheL1(), annotation.cacheL2());
-            if (cache == null) {
-                log.warn("[@CachePut] Cache unavailable, skip put: cacheName={}, method={}",
-                        annotation.cacheName(), methodSignature);
+                // 获取或创建缓存（缺失时按注解配置创建，避免空指针）
+                Cache cache = getOrCreateCache("@CachePut", annotation.cacheName(), annotation.cacheMode(),
+                        annotation.cacheL1(), annotation.cacheL2());
+                if (cache == null) {
+                    log.warn("[@CachePut] Cache unavailable, skip put: cacheName={}, method={}",
+                            annotation.cacheName(), methodSignature);
+                    return result;
+                }
+
+                // 更新缓存
+                cache.put(key, result);
+                log.debug("[@CachePut] Cache updated: cacheName={}, key={}, method={}",
+                        annotation.cacheName(), key, methodSignature);
                 return result;
-            }
 
-            // 更新缓存
-            cache.put(key, result);
-            log.debug("[@CachePut] Cache updated: cacheName={}, key={}, method={}",
-                    annotation.cacheName(), key, methodSignature);
-            return result;
-            
-        } catch (Exception e) {
-            recordException(annotation.cacheName());
-            throw AnnotationExceptionFactory.cacheOperationFailed(
-                    "@CachePut", methodSignature, "put", e);
+            } catch (RuntimeException e) {
+                // 仅缓存基础设施失败进入这里：按ignoreException决定降级还是抛出
+                recordException(annotation.cacheName());
+                if (annotation.ignoreException()) {
+                    log.warn("[@CachePut] Cache put failed, ignored (ignoreException=true): cacheName={}, method={}",
+                            annotation.cacheName(), methodSignature, e);
+                    return result;
+                }
+                throw AnnotationExceptionFactory.cacheOperationFailed(
+                        "@CachePut", methodSignature, "put", e);
+            }
         } finally {
             recordLatency(annotation.cacheName(), System.nanoTime() - startTime);
         }
@@ -279,41 +288,47 @@ public class CompositeAspect extends AbstractCacheAspect {
         }
         
         try {
-            // 删除场景：缓存不存在则无可删除，不为了删除而动态创建缓存（避免顺带建出L2连接）。
-            // 与@Caches中的handleSingleEvict保持一致（都用getCache，不创建）。
-            Cache cache = getCache(annotation.cacheName());
-            if (cache == null) {
-                log.debug("[@CacheEvict] Cache not present, nothing to evict: cacheName={}, method={}",
-                        annotation.cacheName(), methodSignature);
-                return joinPoint.proceed();
-            }
+            try {
+                // 删除场景：缓存不存在则无可删除，不为了删除而动态创建缓存（避免顺带建出L2连接）。
+                // 与@Caches中的handleSingleEvict保持一致（都用getCache，不创建）。
+                Cache cache = getCache(annotation.cacheName());
+                if (cache == null) {
+                    log.debug("[@CacheEvict] Cache not present, nothing to evict: cacheName={}, method={}",
+                            annotation.cacheName(), methodSignature);
+                } else if (annotation.removeAll()) {
+                    // 清空所有缓存
+                    cache.clear();
+                    log.debug("[@CacheEvict] Cache cleared: cacheName={}, method={}",
+                            annotation.cacheName(), methodSignature);
+                } else {
+                    // 生成缓存Key：keyExpr优先，否则回退 类名:方法名:参数
+                    Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
+                            joinPoint.getTarget(), null, "@CacheEvict");
 
-            // 删除缓存
-            if (annotation.removeAll()) {
-                // 清空所有缓存
-                cache.clear();
-                log.debug("[@CacheEvict] Cache cleared: cacheName={}, method={}",
-                        annotation.cacheName(), methodSignature);
-            } else {
-                // 生成缓存Key：keyExpr优先，否则回退 类名:方法名:参数
-                Object key = resolveKey(annotation.keyExpr(), method, joinPoint.getArgs(),
-                        joinPoint.getTarget(), null, "@CacheEvict");
-
-                if (key == null) {
-                    throw AnnotationExceptionFactory.cacheKeyNull("@CacheEvict", methodSignature, null);
+                    if (key == null) {
+                        throw AnnotationExceptionFactory.cacheKeyNull(
+                                "@CacheEvict",
+                                methodSignature,
+                                null);
+                    }
+                    cache.evict(key);
+                    log.debug("[@CacheEvict] Cache evicted: cacheName={}, key={}, method={}",
+                            annotation.cacheName(), key, methodSignature);
                 }
-                cache.evict(key);
-                log.debug("[@CacheEvict] Cache evicted: cacheName={}, key={}, method={}",
-                        annotation.cacheName(), key, methodSignature);
+            } catch (RuntimeException e) {
+                // 仅缓存基础设施失败进入这里：按 ignoreException 决定降级还是抛出
+                recordException(annotation.cacheName());
+                if (!annotation.ignoreException()) {
+                    throw AnnotationExceptionFactory.cacheOperationFailed(
+                            "@CacheEvict", methodSignature, "evict", e);
+                }
+                log.warn("[@CacheEvict] Cache evict failed, ignored (ignoreException=true): cacheName={}, method={}",
+                        annotation.cacheName(), methodSignature, e);
             }
-            
-            // 执行方法
+
+            // 执行方法：其异常原样抛出，不被包装成"缓存操作失败"
             return joinPoint.proceed();
-            
-        } catch (Exception e) {
-            recordException(annotation.cacheName());
-            throw AnnotationExceptionFactory.cacheOperationFailed(
-                    "@CacheEvict", methodSignature, "evict", e);
+
         } finally {
             recordLatency(annotation.cacheName(), System.nanoTime() - startTime);
         }
@@ -448,7 +463,7 @@ public class CompositeAspect extends AbstractCacheAspect {
             throw AnnotationExceptionFactory.cacheKeyNull("@CachePut", methodSignature, null);
         }
 
-        Cache cache = getOrCreateCache(annotation.cacheName(), annotation.cacheMode(),
+        Cache cache = getOrCreateCache("@CachePut", annotation.cacheName(), annotation.cacheMode(),
                 annotation.cacheL1(), annotation.cacheL2());
         if (cache != null) {
             cache.put(key, result);
@@ -498,22 +513,32 @@ public class CompositeAspect extends AbstractCacheAspect {
         if (annotation == null) {
             return getCache(cacheName);
         }
-        return getOrCreateCache(cacheName, annotation.cacheMode(), annotation.cacheL1(), annotation.cacheL2());
+        return getOrCreateCache("@CacheAble", cacheName, annotation.cacheMode(),
+                annotation.cacheL1(), annotation.cacheL2());
     }
 
     /**
      * 获取或创建缓存（通用版，供@CachePut/@CacheEvict复用，避免缓存缺失时空指针）。
      *
+     * <p>命中既有实例时顺带做"声明冲突检查"：该cacheName的策略/倍数由首次创建它的方法决定，
+     * 后续方法的声明不会生效，只在该处静默丢弃（见 docs/design/回源策略分层决策记录.md 2.2）。
+     *
+     * @param annotationType 注解名（冲突告警文案用）
      * @param cacheName 缓存名称
      * @param cacheMode 缓存模式
      * @param l1        L1配置（可为null，使用默认）
      * @param l2        L2配置（可为null，使用默认）
      */
-    private Cache getOrCreateCache(String cacheName, CacheModeEnum cacheMode, Cache_L1 l1, Cache_L2 l2) {
+    private Cache getOrCreateCache(String annotationType, String cacheName, CacheModeEnum cacheMode,
+                                  Cache_L1 l1, Cache_L2 l2) {
         Cache cache = getCache(cacheName);
         if (cache == null) {
             CacheSetting setting = buildCacheSetting(cacheMode, l1, l2);
-            cache = cacheManager.getMissingCache(cacheName, setting);
+            return cacheManager.getMissingCache(cacheName, setting);
+        }
+        if (l2 != null) {
+            warnOnL2DeclarationConflict(annotationType, cacheName, l2.loadStrategy(),
+                    l2.logicalExpirePhysicalTtlFactor(), cache);
         }
         return cache;
     }
